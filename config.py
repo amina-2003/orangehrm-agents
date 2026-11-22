@@ -1,0 +1,101 @@
+"""Configuration centrale du projet.
+
+Tous les chemins et paramètres passent par ce module : aucun agent ne doit
+écrire de chemin ou d'URL en dur. Les valeurs sensibles viennent du fichier
+`.env` (jamais commité).
+"""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# --------------------------------------------------------------------------- #
+# Chemins
+# --------------------------------------------------------------------------- #
+ROOT_DIR = Path(__file__).resolve().parent
+
+load_dotenv(ROOT_DIR / ".env")
+
+ARTIFACTS_DIR = ROOT_DIR / "artifacts"          # snapshots, traces, rapports JSON
+GENERATED_DIR = ROOT_DIR / "generated_tests"    # fichiers .spec.ts produits
+FIXTURES_DIR = ROOT_DIR / "fixtures"            # données d'exemple pour les tests
+DATA_DIR = ROOT_DIR / "data"                    # historique SQLite
+E2E_DIR = ROOT_DIR / "tests_e2e"                # projet Playwright TypeScript
+RAG_DIR = ROOT_DIR / "rag"
+CHROMA_DIR = ROOT_DIR / "chroma_db"             # base vectorielle (ignorée par Git)
+RAG_DOCS_DIR = RAG_DIR / "docs"                 # documents sources à indexer
+
+# Fichiers d'échange entre agents (un par maillon du flux)
+SNAPSHOT_PATH = ARTIFACTS_DIR / "pim_snapshot.json"        # Agent 1 -> Agent 2
+INTENTS_PATH = ARTIFACTS_DIR / "test_intents.json"         # Agent 2 -> Agent 3
+VALIDATION_PATH = ARTIFACTS_DIR / "validation_report.json" # Agent 4
+RESULTS_PATH = ARTIFACTS_DIR / "test_results.json"         # Agent 5
+METRICS_PATH = ARTIFACTS_DIR / "metrics.json"              # Évaluateur
+HISTORY_DB_PATH = DATA_DIR / "history.db"                  # SQLite
+
+# --------------------------------------------------------------------------- #
+# OrangeHRM
+# --------------------------------------------------------------------------- #
+ORANGEHRM_URL = os.getenv("ORANGEHRM_URL", "http://localhost/orangehrm").rstrip("/")
+ORANGEHRM_USER = os.getenv("ORANGEHRM_USER", "")
+ORANGEHRM_PASSWORD = os.getenv("ORANGEHRM_PASSWORD", "")
+
+LOGIN_URL = f"{ORANGEHRM_URL}/web/index.php/auth/login"
+PIM_LIST_URL = f"{ORANGEHRM_URL}/web/index.php/pim/viewEmployeeList"
+
+# --------------------------------------------------------------------------- #
+# LLM
+# --------------------------------------------------------------------------- #
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_MODEL = os.getenv("LLM_MODEL", "")          # à fixer ensemble dans le binôme
+LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0"))
+
+# --------------------------------------------------------------------------- #
+# RAG
+# --------------------------------------------------------------------------- #
+RAG_ENABLED = os.getenv("RAG_ENABLED", "true").lower() == "true"  # pour comparer avec/sans RAG
+RAG_TOP_K = int(os.getenv("RAG_TOP_K", "4"))
+RAG_COLLECTION_ORANGEHRM = "orangehrm_docs"
+RAG_COLLECTION_PLAYWRIGHT = "playwright_docs"
+RAG_COLLECTION_HISTORY = "repair_history"
+
+# --------------------------------------------------------------------------- #
+# Orchestration
+# --------------------------------------------------------------------------- #
+MAX_REPAIR_ATTEMPTS = int(os.getenv("MAX_REPAIR_ATTEMPTS", "2"))  # limite de reprises
+TEST_TIMEOUT_MS = int(os.getenv("TEST_TIMEOUT_MS", "30000"))
+
+
+# --------------------------------------------------------------------------- #
+# Utilitaires
+# --------------------------------------------------------------------------- #
+def ensure_dirs() -> None:
+    """Crée les dossiers de travail s'ils n'existent pas."""
+    for d in (ARTIFACTS_DIR, GENERATED_DIR, FIXTURES_DIR, DATA_DIR, RAG_DOCS_DIR):
+        d.mkdir(parents=True, exist_ok=True)
+
+
+def require_credentials() -> None:
+    """Arrête le programme si les identifiants OrangeHRM sont absents du .env."""
+    if not ORANGEHRM_USER or not ORANGEHRM_PASSWORD:
+        raise SystemExit(
+            "ORANGEHRM_USER et ORANGEHRM_PASSWORD doivent être définis dans .env"
+        )
+
+
+def require_llm() -> None:
+    """Arrête le programme si la configuration du LLM est incomplète."""
+    if not LLM_API_KEY:
+        raise SystemExit("LLM_API_KEY doit être défini dans .env")
+
+
+if __name__ == "__main__":
+    # Affichage de contrôle : python config.py
+    ensure_dirs()
+    print("ROOT_DIR      :", ROOT_DIR)
+    print("ORANGEHRM_URL :", ORANGEHRM_URL)
+    print("Utilisateur   :", ORANGEHRM_USER or "(non défini)")
+    print("Mot de passe  :", "défini" if ORANGEHRM_PASSWORD else "(non défini)")
+    print("Clé LLM       :", "définie" if LLM_API_KEY else "(non définie)")
+    print("RAG activé    :", RAG_ENABLED)
