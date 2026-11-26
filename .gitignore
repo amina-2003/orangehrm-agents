@@ -8,3 +8,5 @@ data/*.db
 chroma_db/
 test-results/
 playwright-report/
+smoke_error.png
+.pytest_cache/
