@@ -42,6 +42,8 @@ def call_llm(system: str, prompt: str, *, max_tokens: int | None = None) -> str:
         return _call_anthropic(system, prompt, max_tokens)
     if config.LLM_PROVIDER == "openai":
         return _call_openai(system, prompt, max_tokens)
+    if config.LLM_PROVIDER == "ollama":
+        return _call_ollama(system, prompt, max_tokens)
     raise LLMError(
         f"LLM_PROVIDER inconnu : {config.LLM_PROVIDER!r} (attendu : anthropic ou openai)"
     )
@@ -85,7 +87,34 @@ def _call_openai(system: str, prompt: str, max_tokens: int) -> str:
         ],
     )
     return response.choices[0].message.content or ""
+def _call_ollama(system: str, prompt: str, max_tokens: int) -> str:
+    """Appelle un modèle local via le serveur Ollama."""
 
+    try:
+        from openai import OpenAI
+    except ImportError as exc:
+        raise LLMError("Paquet manquant : pip install openai") from exc
+
+    try:
+        client = OpenAI(
+            base_url=f"{config.OLLAMA_BASE_URL.rstrip('/')}/v1",
+            api_key="ollama",
+        )
+
+        response = client.chat.completions.create(
+            model=config.LLM_MODEL,
+            temperature=config.LLM_TEMPERATURE,
+            max_tokens=max_tokens,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+        )
+
+        return response.choices[0].message.content or ""
+
+    except Exception as exc:
+        raise LLMError(f"Erreur lors de l'appel à Ollama : {exc}") from exc
 
 # --------------------------------------------------------------------------- #
 # Sortie structurée

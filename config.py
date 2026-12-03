@@ -50,10 +50,15 @@ PIM_LIST_URL = f"{ORANGEHRM_URL}/web/index.php/pim/viewEmployeeList"
 # --------------------------------------------------------------------------- #
 # LLM
 # --------------------------------------------------------------------------- #
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "anthropic").lower()  # anthropic | openai
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").lower()  # anthropic | openai
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")          # à fixer ensemble dans le binôme
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")    # API compatible OpenAI (Ollama, Mistral, Gemini...)
+# Ollama
+OLLAMA_BASE_URL = os.getenv(
+    "OLLAMA_BASE_URL",
+    "http://localhost:11434"
+)
 LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4096"))
 
@@ -77,7 +82,7 @@ TEST_TIMEOUT_MS = int(os.getenv("TEST_TIMEOUT_MS", "30000"))
 # Agent 1 (exploration)
 # --------------------------------------------------------------------------- #
 EXPLORER_HEADLESS = os.getenv("EXPLORER_HEADLESS", "true").lower() == "true"
-EXPLORER_TIMEOUT_MS = int(os.getenv("EXPLORER_TIMEOUT_MS", "20000"))
+EXPLORER_TIMEOUT_MS = int(os.getenv("EXPLORER_TIMEOUT_MS", "60000"))
 
 
 # --------------------------------------------------------------------------- #
@@ -100,11 +105,17 @@ def require_credentials() -> None:
 
 def require_llm() -> None:
     """Arrête le programme si la configuration du LLM est incomplète."""
-    if not LLM_MODEL:
-        raise SystemExit("LLM_MODEL doit être défini dans .env")
-    if not LLM_API_KEY and not LLM_BASE_URL:  # un serveur local (Ollama) n'exige pas de clé
-        raise SystemExit("LLM_API_KEY doit être défini dans .env")
+    
+    if LLM_PROVIDER == "anthropic" and not LLM_API_KEY:
+        raise SystemExit("LLM_API_KEY est obligatoire pour Anthropic")
 
+    if LLM_PROVIDER == "openai" and not LLM_API_KEY and not LLM_BASE_URL:
+        raise SystemExit(
+            "LLM_API_KEY ou LLM_BASE_URL doit être défini pour OpenAI"
+        )
+
+    if LLM_PROVIDER == "ollama" and not OLLAMA_BASE_URL:
+        raise SystemExit("OLLAMA_BASE_URL doit être défini pour Ollama")
 
 if __name__ == "__main__":
     # Affichage de contrôle : python config.py

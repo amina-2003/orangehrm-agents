@@ -1,0 +1,630 @@
+{
+  "pages": [
+    {
+      "url": "http://localhost/orangehrm/web/index.php/pim/viewEmployeeList",
+      "title": "OrangeHRM",
+      "module": "PIM",
+      "captured_at": "2026-11-24T15:33:24+00:00",
+      "headings": [
+        "PIM",
+        "Employee Information"
+      ],
+      "aria_snapshot": null,
+      "elements": [
+        {
+          "role": "link",
+          "name": "Admin",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Admin', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/admin/viewAdminModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "PIM",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'PIM', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewPimModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Leave",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Leave', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/leave/viewLeaveModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "My Info",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'My Info', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewMyDetails"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Dashboard",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Dashboard', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/dashboard/index"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Employee List",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Employee List', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewEmployeeList"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Add Employee",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Add Employee', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/addEmployee"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Name",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('Type for hints...')",
+          "attributes": {
+            "placeholder": "Type for hints..."
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Id",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByText('Employee Id')",
+          "attributes": {}
+        },
+        {
+          "role": "combobox",
+          "name": "Employment Status",
+          "tag": "div",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.locator('.oxd-input-group').filter({ hasText: 'Employment Status' }).locator('.oxd-select-text')",
+          "attributes": {
+            "value_text": "-- Select --"
+          }
+        },
+        {
+          "role": "combobox",
+          "name": "Include",
+          "tag": "div",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.locator('.oxd-input-group').filter({ hasText: 'Include' }).locator('.oxd-select-text')",
+          "attributes": {
+            "value_text": "Current Employees Only"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Supervisor Name",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('Type for hints...')",
+          "attributes": {
+            "placeholder": "Type for hints..."
+          }
+        },
+        {
+          "role": "combobox",
+          "name": "Job Title",
+          "tag": "div",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.locator('.oxd-input-group').filter({ hasText: 'Job Title' }).locator('.oxd-select-text')",
+          "attributes": {
+            "value_text": "-- Select --"
+          }
+        },
+        {
+          "role": "combobox",
+          "name": "Sub Unit",
+          "tag": "div",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.locator('.oxd-input-group').filter({ hasText: 'Sub Unit' }).locator('.oxd-select-text')",
+          "attributes": {
+            "value_text": "-- Select --"
+          }
+        },
+        {
+          "role": "button",
+          "name": "Reset",
+          "tag": "button",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('button', { name: 'Reset', exact: true })",
+          "attributes": {}
+        },
+        {
+          "role": "button",
+          "name": "Search",
+          "tag": "button",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('button', { name: 'Search', exact: true })",
+          "attributes": {}
+        },
+        {
+          "role": "button",
+          "name": "Add",
+          "tag": "button",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('button', { name: 'Add', exact: true })",
+          "attributes": {}
+        }
+      ],
+      "screenshot_path": "artifacts/screenshots/employee_list.png"
+    },
+    {
+      "url": "http://localhost/orangehrm/web/index.php/pim/viewPersonalDetails/empNumber/7",
+      "title": "OrangeHRM",
+      "module": "PIM",
+      "captured_at": "2026-11-24T15:33:24+00:00",
+      "headings": [
+        "PIM",
+        "Personal Details"
+      ],
+      "aria_snapshot": null,
+      "elements": [
+        {
+          "role": "link",
+          "name": "Admin",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Admin', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/admin/viewAdminModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "PIM",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'PIM', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewPimModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Leave",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Leave', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/leave/viewLeaveModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "My Info",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'My Info', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewMyDetails"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Dashboard",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Dashboard', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/dashboard/index"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Full Name (First Name)",
+          "tag": "input",
+          "input_type": null,
+          "required": true,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('First Name')",
+          "attributes": {
+            "name": "firstName",
+            "placeholder": "First Name"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Full Name (Middle Name)",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('Middle Name')",
+          "attributes": {
+            "name": "middleName",
+            "placeholder": "Middle Name"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Full Name (Last Name)",
+          "tag": "input",
+          "input_type": null,
+          "required": true,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('Last Name')",
+          "attributes": {
+            "name": "lastName",
+            "placeholder": "Last Name"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Id",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByText('Employee Id')",
+          "attributes": {}
+        },
+        {
+          "role": "textbox",
+          "name": "Other Id",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByText('Other Id')",
+          "attributes": {}
+        },
+        {
+          "role": "combobox",
+          "name": "Nationality",
+          "tag": "div",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.locator('.oxd-input-group').filter({ hasText: 'Nationality' }).locator('.oxd-select-text')",
+          "attributes": {
+            "value_text": "-- Select --"
+          }
+        },
+        {
+          "role": "combobox",
+          "name": "Marital Status",
+          "tag": "div",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.locator('.oxd-input-group').filter({ hasText: 'Marital Status' }).locator('.oxd-select-text')",
+          "attributes": {
+            "value_text": "-- Select --"
+          }
+        },
+        {
+          "role": "radio",
+          "name": "Male",
+          "tag": "input",
+          "input_type": "radio",
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('radio', { name: 'Male', exact: true })",
+          "attributes": {
+            "type": "radio"
+          }
+        },
+        {
+          "role": "radio",
+          "name": "Female",
+          "tag": "input",
+          "input_type": "radio",
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('radio', { name: 'Female', exact: true })",
+          "attributes": {
+            "type": "radio"
+          }
+        },
+        {
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('button', { name: 'Save', exact: true })",
+          "attributes": {}
+        }
+      ],
+      "screenshot_path": "artifacts/screenshots/employee_details.png"
+    },
+    {
+      "url": "http://localhost/orangehrm/web/index.php/pim/addEmployee",
+      "title": "OrangeHRM",
+      "module": "PIM",
+      "captured_at": "2026-11-24T15:33:24+00:00",
+      "headings": [
+        "PIM",
+        "Add Employee"
+      ],
+      "aria_snapshot": null,
+      "elements": [
+        {
+          "role": "link",
+          "name": "Admin",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Admin', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/admin/viewAdminModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "PIM",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'PIM', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewPimModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Leave",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Leave', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/leave/viewLeaveModule"
+          }
+        },
+        {
+          "role": "link",
+          "name": "My Info",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'My Info', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewMyDetails"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Dashboard",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Dashboard', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/dashboard/index"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Employee List",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Employee List', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/viewEmployeeList"
+          }
+        },
+        {
+          "role": "link",
+          "name": "Add Employee",
+          "tag": "a",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('link', { name: 'Add Employee', exact: true })",
+          "attributes": {
+            "href": "/web/index.php/pim/addEmployee"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Full Name (First Name)",
+          "tag": "input",
+          "input_type": null,
+          "required": true,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('First Name')",
+          "attributes": {
+            "name": "firstName",
+            "placeholder": "First Name"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Full Name (Middle Name)",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('Middle Name')",
+          "attributes": {
+            "name": "middleName",
+            "placeholder": "Middle Name"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Full Name (Last Name)",
+          "tag": "input",
+          "input_type": null,
+          "required": true,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByPlaceholder('Last Name')",
+          "attributes": {
+            "name": "lastName",
+            "placeholder": "Last Name"
+          }
+        },
+        {
+          "role": "textbox",
+          "name": "Employee Id",
+          "tag": "input",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByText('Employee Id')",
+          "attributes": {}
+        },
+        {
+          "role": "checkbox",
+          "name": "Create Login Details",
+          "tag": "input",
+          "input_type": "checkbox",
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('checkbox', { name: 'Create Login Details', exact: true })",
+          "attributes": {
+            "type": "checkbox"
+          }
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "tag": "button",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('button', { name: 'Cancel', exact: true })",
+          "attributes": {}
+        },
+        {
+          "role": "button",
+          "name": "Save",
+          "tag": "button",
+          "input_type": null,
+          "required": false,
+          "visible": true,
+          "enabled": true,
+          "locator_hint": "page.getByRole('button', { name: 'Save', exact: true })",
+          "attributes": {}
+        }
+      ],
+      "screenshot_path": "artifacts/screenshots/add_employee.png"
+    }
+  ]
+}
