@@ -19,9 +19,6 @@ Système multi-agents qui **explore** le module PIM d'OrangeHRM, **génère** de
 6. [Référence des variables `.env`](#6-référence-des-variables-env)
 7. [Utilisation](#7-utilisation)
 8. [Tests et évaluation](#8-tests-et-évaluation)
-9. [Dépannage](#9-dépannage)
-10. [Workflow Git](#10-workflow-git)
-
 ---
 
 ## 1. Objectif et périmètre
@@ -191,7 +188,7 @@ Les tests ont besoin d'une instance OrangeHRM locale. Choisissez **l'une** des d
 1. Installer XAMPP, démarrer **Apache** et **MySQL**.
 2. Télécharger OrangeHRM 5 (open source), le placer dans `C:\xampp\htdocs\orangehrm`.
 3. Ouvrir `http://localhost/orangehrm` et suivre l'assistant d'installation.
-4. L'assistant exige les extensions PHP **cURL** et **LDAP** : les activer dans `C:\xampp\php\php.ini` (`extension=curl`, `extension=ldap`), puis redémarrer Apache. En cas d'échec de cURL, voir le [dépannage](#9-dépannage).
+4. L'assistant exige les extensions PHP **cURL** et **LDAP** : les activer dans `C:\xampp\php\php.ini` (`extension=curl`, `extension=ldap`), puis redémarrer Apache. 
 
 **Option B : Docker**
 
@@ -401,26 +398,4 @@ python -m pytest -v         # détail par test
 
 Les tests unitaires n'ont besoin ni d'OrangeHRM ni d'un LLM : ils utilisent des fixtures, de faux embeddings et un faux LLM. Les tests du collecteur navigateur nécessitent Chromium (`playwright install chromium`) et sont ignorés s'il est absent.
 
-## 9. Dépannage
 
-| Symptôme | Cause probable et solution |
-|---|---|
-| `Connexion impossible (URL atteinte : ...)` | L'URL ou les identifiants du `.env` sont faux, ou vous avez touché au navigateur pendant `--headed`. Consulter `artifacts/screenshots/login_error.png`. |
-| L'assistant d'installation d'OrangeHRM bloque sur **cURL** | Activer `extension=curl` dans `C:\xampp\php\php.ini`, ajouter `C:\xampp\php` au PATH Windows, **fermer complètement** le panneau XAMPP, le rouvrir et redémarrer Apache. |
-| Libellés en français (`Enregistrer`, `GIP`) | Passer l'interface en anglais (voir 4.5), puis relancer l'Agent 1. |
-| `pip freeze` produit un fichier illisible | Utiliser `pip freeze \| Out-File -Encoding utf8 requirements.txt` (PowerShell 5 écrit en UTF-16 avec `>`). |
-| `RAG activé mais aucun passage récupéré` | Lancer `python -m rag.ingest`. |
-| L'ingestion échoue au téléchargement du modèle | Le premier lancement a besoin d'Internet pour récupérer le modèle d'embeddings. |
-| Ollama : réponse vide, JSON incomplet ou hors sujet | Contexte trop court : créer un modèle avec `num_ctx` plus grand (voir section 5). |
-| Ollama : `Erreur lors de l'appel à Ollama` | Vérifier qu'Ollama tourne (`ollama list`) et que `LLM_MODEL` correspond à un modèle installé. |
-| `LLM_MODEL doit être défini` | Renseigner `LLM_MODEL` dans `.env`. |
-| `Set-ExecutionPolicy` / activation du venv refusée | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
-
-## 10. Workflow Git
-
-- Ne jamais pousser directement sur `main` : une branche par fonctionnalité (`feat/agent3-generator`).
-- Commits courts avec préfixe : `feat:`, `fix:`, `docs:`, `chore:`, `test:`.
-- `git pull` avant chaque session ; pull request relue par l'autre membre avant fusion.
-- `schemas.py` et `config.py` ne sont modifiés que par pull request relue : ce sont les contrats communs.
-- Après l'ajout d'une dépendance : régénérer `requirements.txt` et prévenir le binôme.
-- Ne jamais commiter `.env`, `chroma_db/`, `artifacts/` ni `data/*.db`. Si un secret est poussé par erreur, **révoquer la clé immédiatement**.
