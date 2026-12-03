@@ -7,8 +7,6 @@ Système multi-agents qui **explore** le module PIM d'OrangeHRM, **génère** de
 ![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-orange)
 ![RAG](https://img.shields.io/badge/RAG-ChromaDB-teal)
 
-> Projet réalisé en binôme : _Prénom Nom_ et _Prénom Nom_ · Encadrant : _Nom_
-
 ---
 
 ## Sommaire
@@ -23,7 +21,6 @@ Système multi-agents qui **explore** le module PIM d'OrangeHRM, **génère** de
 8. [Tests et évaluation](#8-tests-et-évaluation)
 9. [Dépannage](#9-dépannage)
 10. [Workflow Git](#10-workflow-git)
-11. [Avancement](#11-avancement)
 
 ---
 
@@ -427,29 +424,3 @@ Les tests unitaires n'ont besoin ni d'OrangeHRM ni d'un LLM : ils utilisent des 
 - `schemas.py` et `config.py` ne sont modifiés que par pull request relue : ce sont les contrats communs.
 - Après l'ajout d'une dépendance : régénérer `requirements.txt` et prévenir le binôme.
 - Ne jamais commiter `.env`, `chroma_db/`, `artifacts/` ni `data/*.db`. Si un secret est poussé par erreur, **révoquer la clé immédiatement**.
-
-## 11. Avancement
-
-- [x] Environnement OrangeHRM, Playwright, dépôt partagé
-- [x] Contrats Pydantic (`schemas.py`), configuration (`config.py`), client LLM (`llm.py`)
-- [x] Agent 1 : exploration
-- [x] Module RAG : découpage, ingestion, récupération
-- [x] Agent 2 : analyse
-- [ ] Agent 3 : génération
-- [ ] Agents 4 et 5 : validation, exécution
-- [ ] Évaluateur de métriques
-- [ ] Orchestrateur LangGraph
-- [ ] Agent 6 : réparation et historique des échecs
-- [ ] Expériences : comparaison avec / sans RAG, test de self-healing
-
-## Équipe
-
-| Membre | Responsabilités |
-|---|---|
-| _Prénom Nom_ | Agents 1 et 2, module RAG, historique des réparations |
-| _Prénom Nom_ | Agents 3, 4, 5, évaluateur |
-| Les deux | Orchestrateur LangGraph, Agent 6, expériences |
-
-## Licence
-
-_À préciser (par exemple MIT) avant publication._
