@@ -3,7 +3,8 @@
     python -m orchestrator.run --fake                       # agents factices : teste le graphe
     python -m orchestrator.run --fake --fail T2             # T2 échoue puis est réparé
     python -m orchestrator.run --fake --never-fixable T3    # T3 atteint la limite de reprises
-    python -m orchestrator.run                              # vrais agents (agents 1 et 2 branchés)
+    python -m orchestrator.run --label avec-rag             # vrais agents, métriques dans artifacts/
+    python -m orchestrator.run --no-rag --label sans-rag
 """
 
 from __future__ import annotations
@@ -16,25 +17,30 @@ from orchestrator.graph import AgentSet, run_pipeline
 from schemas import TestRequest
 
 
-def default_agents() -> AgentSet:
-    """Vrais agents. Les agents pas encore développés lèvent une erreur explicite :
-    remplacez chaque `_todo(...)` par la fonction réelle au fur et à mesure."""
+def default_agents(label: str = "run") -> AgentSet:
+    """Les vrais agents, y compris l'évaluateur."""
     from agents.analyst import analyze
-    from agents.explorer import PimExplorer
+    from agents.executor import Executor
+    from evaluator.evaluator import Evaluator
+    from agents.explorer import run_exploration
+    from agents.generator import Generator
+    from agents.repairer import Repairer
+    from agents.validator import Validator
 
-    def _todo(name):
-        def missing(*args, **kwargs):
-            raise NotImplementedError(f"{name} n'est pas encore branché dans orchestrator/run.py")
-        return missing
-
+    validator = Validator()
+    # L'Agent 3 reçoit les erreurs de l'Agent 4 quand il doit régénérer un script refusé
+    generator = Generator(feedback=lambda test_id: validator.errors.get(test_id, []))
+    repairer = Repairer()
+    executor = Executor()
     return AgentSet(
-        explore=lambda request: PimExplorer().run(),
+        explore=lambda request: run_exploration(),        # écrit aussi artifacts/pim_snapshot.json
         analyze=analyze,
-        generate=_todo("Agent 3 (génération)"),
-        validate=_todo("Agent 4 (validation)"),
-        execute=_todo("Agent 5 (exécution)"),
-        repair=_todo("Agent 6 (réparation)"),
-        evaluate=_todo("Évaluateur"),
+        generate=generator.generate,
+        validate=validator.validate,
+        execute=executor.execute,
+        repair=repairer.repair,
+        evaluate=Evaluator(label=label, execute=executor.execute).evaluate,
+        after_execute=repairer.after_execute,
     )
 
 
@@ -46,24 +52,31 @@ def main() -> None:
     p.add_argument("--never-fixable", nargs="*", default=[], help="tests jamais réparables")
     p.add_argument("--invalid", nargs="*", default=[], help="tests refusés à la 1re génération")
     p.add_argument("--no-rag", action="store_true")
+    p.add_argument("--stability-runs", type=int, default=3,
+                   help="nombre d'exécutions par test pour la stabilité (1 = pas de ré-exécution)")
+    p.add_argument("--label", default=None, help="étiquette du lancement dans Grafana (ex. avec-rag, sans-rag)")
     args = p.parse_args()
 
+    label = args.label or ("sans-rag" if args.no_rag else "avec-rag")
     if args.fake:
+        from evaluator.evaluator import Evaluator
         from orchestrator.fakes import make_fake_agents
         agents = make_fake_agents(invalid_first=args.invalid, fail_first=args.fail,
                                   never_fixable=args.never_fixable)
+        agents.evaluate = Evaluator(label=label, execute=agents.execute).evaluate   # vrai évaluateur, faux agents
     else:
-        agents = default_agents()
+        agents = default_agents(label)
 
-    state = run_pipeline(agents, TestRequest(base_url=config.ORANGEHRM_URL, use_rag=not args.no_rag))
+    state = run_pipeline(agents, TestRequest(base_url=config.ORANGEHRM_URL, use_rag=not args.no_rag,
+                                             stability_runs=args.stability_runs), label=label)
+    config.ensure_dirs()
+    (config.ARTIFACTS_DIR / "run_state.json").write_text(state.model_dump_json(indent=2), encoding="utf-8")
     print("\nParcours :", " → ".join(state.trace))
-    print("Réparations :", state.repair_attempts or "aucune")
-    if state.metrics:
-        m = state.metrics
-        print(f"Tests valides {m.valid_rate.numerator}/{m.valid_rate.denominator} · "
-              f"réussite {m.success_rate.numerator}/{m.success_rate.denominator} · "
-              f"réparation {m.repair_rate.numerator}/{m.repair_rate.denominator} · "
-              f"couverture {m.coverage.numerator}/{m.coverage.denominator}")
+    saved = config.ARTIFACTS_DIR / "evaluation_report.json"
+    if state.metrics and saved.exists():           # rapport écrit par l'évaluateur, stabilité comprise
+        from evaluator.evaluator import format_report
+        from evaluator.metrics import EvaluationReport
+        print("\n" + format_report(EvaluationReport.model_validate_json(saved.read_text(encoding="utf-8"))))
 
 
 if __name__ == "__main__":
