@@ -52,3 +52,35 @@ def fake_embedding():
             return FakeEmbedding()
 
     return FakeEmbedding()
+
+
+# --------------------------------------------------------------------------- #
+# Tests de bout en bout (vrai tsc, vrai Playwright) : ignorés si Node n'est pas prêt
+# --------------------------------------------------------------------------- #
+import os
+import shutil
+from pathlib import Path
+
+
+@pytest.fixture(scope="session")
+def e2e_dir():
+    """Dossier tests_e2e avec `npm install` fait (E2E_DIR_OVERRIDE pour un autre emplacement)."""
+    path = Path(os.environ.get("E2E_DIR_OVERRIDE", config.E2E_DIR))
+    if shutil.which("npx") is None or not (path / "node_modules" / "@playwright" / "test").exists():
+        pytest.skip("Node / `npm install` dans tests_e2e non disponibles")
+    return path
+
+
+@pytest.fixture(scope="session")
+def chromium_path():
+    """Navigateur pour Playwright TypeScript : variable PW_EXECUTABLE_PATH, sinon celui de Playwright Python."""
+    if os.environ.get("PW_EXECUTABLE_PATH"):
+        return os.environ["PW_EXECUTABLE_PATH"]
+    return ""   # laisse Playwright utiliser son navigateur installé (npx playwright install chromium)
+
+
+@pytest.fixture(autouse=True)
+def isolated_metrics(tmp_path, monkeypatch):
+    """Les tests n'écrivent jamais dans la vraie base de mesures (data/metrics.db)."""
+    monkeypatch.setenv("METRICS_DB_PATH", str(tmp_path / "metrics_test.db"))
+    monkeypatch.delenv("METRICS_ENABLED", raising=False)

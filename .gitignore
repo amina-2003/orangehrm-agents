@@ -10,3 +10,6 @@ test-results/
 playwright-report/
 smoke_error.png
 .pytest_cache/
+tests_e2e/node_modules/
+test-results/
+playwright-report/
