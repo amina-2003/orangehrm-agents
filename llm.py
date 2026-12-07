@@ -4,10 +4,14 @@ Les agents n'appellent jamais un SDK directement : ils passent par `call_llm`
 (texte) ou `call_llm_json` (sortie validée par un modèle Pydantic). Changer de
 fournisseur ou de modèle ne demande donc qu'une modification du fichier `.env` :
 
-    LLM_PROVIDER=anthropic | openai
+    LLM_PROVIDER=anthropic | openai | ollama
     LLM_MODEL=<nom du modèle>
     LLM_API_KEY=<clé>
-    LLM_BASE_URL=<optionnel : API compatible OpenAI, ex. Ollama, Mistral, Gemini>
+    LLM_BASE_URL=<optionnel : API compatible OpenAI, ex. Mistral, Gemini>
+    OLLAMA_BASE_URL=<adresse du serveur Ollama>
+
+Chaque appel est mesuré (tokens, durée, succès) par `observability.metrics`, sans jamais
+bloquer l'appel si la mesure échoue.
 """
 
 from __future__ import annotations
@@ -15,11 +19,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
+from dataclasses import dataclass
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
 import config
+from observability import metrics
 
 log = logging.getLogger(__name__)
 
@@ -29,24 +36,14 @@ T = TypeVar("T", bound=BaseModel)
 class LLMError(RuntimeError):
     """Erreur d'appel au LLM ou réponse inexploitable."""
 
-def _with_rate_limit_retry(call, max_attempts=6):
-    """Réessaie après un 429 (limite de tokens par minute) en attendant le délai indiqué par l'API."""
-    import re
-    import time
 
-    import openai
+@dataclass
+class LLMResult:
+    text: str
+    input_tokens: int | None = None    # None : le fournisseur ne les a pas communiqués (estimation)
+    output_tokens: int | None = None
 
-    for attempt in range(1, max_attempts + 1):
-        try:
-            return call()
-        except openai.RateLimitError as exc:
-            if attempt == max_attempts:
-                raise
-            m = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", str(exc))
-            wait = (int(m.group(1) or 0) * 60 + float(m.group(2))) if m else 20.0
-            wait = min(wait + 2, 90)
-            print(f"  Limite de débit atteinte (429) : attente de {wait:.0f} s (essai {attempt}/{max_attempts})", flush=True)
-            time.sleep(wait)
+
 # --------------------------------------------------------------------------- #
 # Appel brut
 # --------------------------------------------------------------------------- #
@@ -55,18 +52,38 @@ def call_llm(system: str, prompt: str, *, max_tokens: int | None = None) -> str:
     config.require_llm()
     max_tokens = max_tokens or config.LLM_MAX_TOKENS
 
+    start = time.perf_counter()
+    try:
+        result = _dispatch(system, prompt, max_tokens)
+    except Exception as exc:
+        metrics.record_llm_call(input_tokens=None, output_tokens=None, input_chars=len(system) + len(prompt),
+                                output_chars=0, duration_ms=int((time.perf_counter() - start) * 1000),
+                                success=False, error=f"{type(exc).__name__}: {exc}")
+        raise
+    metrics.record_llm_call(input_tokens=result.input_tokens, output_tokens=result.output_tokens,
+                            input_chars=len(system) + len(prompt), output_chars=len(result.text),
+                            duration_ms=int((time.perf_counter() - start) * 1000), success=True)
+    return result.text
+
+
+def _dispatch(system: str, prompt: str, max_tokens: int) -> LLMResult:
     if config.LLM_PROVIDER == "anthropic":
         return _call_anthropic(system, prompt, max_tokens)
     if config.LLM_PROVIDER == "openai":
-        return _with_rate_limit_retry(lambda: _call_openai(system, prompt, max_tokens))
+        return _call_openai(system, prompt, max_tokens)
     if config.LLM_PROVIDER == "ollama":
         return _call_ollama(system, prompt, max_tokens)
     raise LLMError(
-        f"LLM_PROVIDER inconnu : {config.LLM_PROVIDER!r} (attendu : anthropic ou openai)"
+        f"LLM_PROVIDER inconnu : {config.LLM_PROVIDER!r} (attendu : anthropic, openai ou ollama)"
     )
 
 
-def _call_anthropic(system: str, prompt: str, max_tokens: int) -> str:
+def _usage(response, in_name: str, out_name: str) -> tuple[int | None, int | None]:
+    usage = getattr(response, "usage", None)
+    return getattr(usage, in_name, None), getattr(usage, out_name, None)
+
+
+def _call_anthropic(system: str, prompt: str, max_tokens: int) -> LLMResult:
     try:
         import anthropic
     except ImportError as exc:  # pragma: no cover
@@ -80,11 +97,12 @@ def _call_anthropic(system: str, prompt: str, max_tokens: int) -> str:
         system=system,
         messages=[{"role": "user", "content": prompt}],
     )
-    return "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
+    text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
+    return LLMResult(text, *_usage(response, "input_tokens", "output_tokens"))
 
 
-def _call_openai(system: str, prompt: str, max_tokens: int) -> str:
-    """API OpenAI ou tout serveur compatible (Ollama, Mistral, Gemini...)."""
+def _call_openai(system: str, prompt: str, max_tokens: int) -> LLMResult:
+    """API OpenAI ou tout serveur compatible (Mistral, Gemini...)."""
     try:
         from openai import OpenAI
     except ImportError as exc:  # pragma: no cover
@@ -103,8 +121,11 @@ def _call_openai(system: str, prompt: str, max_tokens: int) -> str:
             {"role": "user", "content": prompt},
         ],
     )
-    return response.choices[0].message.content or ""
-def _call_ollama(system: str, prompt: str, max_tokens: int) -> str:
+    return LLMResult(response.choices[0].message.content or "",
+                     *_usage(response, "prompt_tokens", "completion_tokens"))
+
+
+def _call_ollama(system: str, prompt: str, max_tokens: int) -> LLMResult:
     """Appelle un modèle local via le serveur Ollama."""
 
     try:
@@ -128,10 +149,12 @@ def _call_ollama(system: str, prompt: str, max_tokens: int) -> str:
             ],
         )
 
-        return response.choices[0].message.content or ""
+        return LLMResult(response.choices[0].message.content or "",
+                         *_usage(response, "prompt_tokens", "completion_tokens"))
 
     except Exception as exc:
         raise LLMError(f"Erreur lors de l'appel à Ollama : {exc}") from exc
+
 
 # --------------------------------------------------------------------------- #
 # Sortie structurée
@@ -159,12 +182,14 @@ def call_llm_json(
     """Appelle le LLM et valide la réponse avec `model`.
 
     En cas de JSON invalide ou non conforme, le LLM est relancé avec le message
-    d'erreur (jusqu'à `retries` fois) avant de lever `LLMError`.
+    d'erreur (jusqu'à `retries` fois) avant de lever `LLMError`. Le numéro de tentative
+    est transmis aux mesures : les relances coûteuses deviennent visibles dans Grafana.
     """
     current_prompt = prompt
     last_error = ""
     for attempt in range(retries + 1):
-        raw = call_llm(system, current_prompt, max_tokens=max_tokens)
+        with metrics.attempt_scope(attempt):
+            raw = call_llm(system, current_prompt, max_tokens=max_tokens)
         try:
             return model.model_validate_json(extract_json(raw))
         except (LLMError, ValidationError, json.JSONDecodeError) as exc:

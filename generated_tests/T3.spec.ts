@@ -1,29 +1,18 @@
 import { test, expect } from '@playwright/test';
-import { login, uniqueId, searchById, deleteEmployeeById } from '../tests_e2e/helpers';
-test('V3: Ajout d\'un employé de test', async ({ page }) => {
+import { login, createEmployee, deleteEmployeeById } from '../tests_e2e/helpers';
+test('V3: Ajouter un employé de test', async ({ page }) => {
   await login(page);
 
-  const id = uniqueId();
-  const firstName = 'Test';
-  const middleName = 'Test';
-  const lastName = 'Employee';
-
-  await page.goto('web/index.php/pim/addEmployee');
-
-  await expect(page.getByPlaceholder('First Name')).toBeVisible();
-  await page.getByPlaceholder('First Name').fill(firstName);
-  await page.getByPlaceholder('Middle Name').fill(middleName);
-  await page.getByPlaceholder('Last Name').fill(lastName);
-  await expect(page.getByText('Employee Id')).toBeVisible();
-  await page.getByText('Employee Id').fill(id);
-
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page).toHaveURL(/pim\/viewEmployeeList/);
+  const id = 'TST123';
+  const firstName = 'TestFirst';
+  const lastName = 'TestLast';
 
   try {
-    await searchById(page, id);
-    const row = page.locator('.oxd-table-body .oxd-table-row').filter({ hasText: id });
-    await expect(row).toHaveCount(1);
+    await createEmployee(page, firstName, lastName, id);
+
+    // Verify redirection to Personal Details page
+    await expect(page).toHaveURL(/viewPersonalDetails/);
+    await expect(page.getByRole('link', { name: 'Personal Details', exact: true })).toBeVisible();
   } finally {
     await deleteEmployeeById(page, id);
   }

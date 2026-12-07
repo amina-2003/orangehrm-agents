@@ -1,13 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { login } from '../tests_e2e/helpers';
-test('V2: Recherche d\'un employé par nom', async ({ page }) => {
+test('V2: Effectuer une recherche d\'employé par nom', async ({ page }) => {
   await login(page);
+
   await page.goto('web/index.php/pim/viewEmployeeList');
 
   const employeeNameInput = page.getByPlaceholder('Type for hints...').first();
-  await employeeNameInput.fill('John Doe');
+  await expect(employeeNameInput).toBeVisible();
 
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await employeeNameInput.fill('TestEmployee');
 
-  await expect(employeeNameInput).toHaveValue('John Doe');
+  const searchButton = page.getByRole('button', { name: 'Search', exact: true });
+  await expect(searchButton).toBeVisible();
+  await searchButton.click();
+
+  await expect(employeeNameInput).toHaveValue('TestEmployee');
 });

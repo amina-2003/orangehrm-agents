@@ -13,3 +13,4 @@ smoke_error.png
 tests_e2e/node_modules/
 test-results/
 playwright-report/
+generated_tests_archive_*/

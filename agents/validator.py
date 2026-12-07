@@ -75,8 +75,7 @@ _QUALITY = [
 
 # Détection des assertions (remplace temporairement agents.repairer.assertion_signature)
 _COMMENTS = re.compile(r"(?<!:)//[^\n]*|/\*.*?\*/", re.DOTALL)
-_ASSERTION = re.compile(r"\bexpect(?:\.soft|\.poll)?\s*\([^;]*?\)\s*\.\s*(?:not\s*\.\s*)?to[A-Z]\w*\s*\(")_FILL_ON_TEXT = re.compile(
-    r"getByText\([^)]*\)(?:\.\w+\([^)]*\))*\s*\.\s*(?:fill|pressSequentially|type|selectOption|check)\(")
+_ASSERTION = re.compile(r"\bexpect(?:\.soft|\.poll)?\s*\([^;]*?\)\s*\.\s*(?:not\s*\.\s*)?to[A-Z]\w*\s*\(")
 
 def assertion_signature(code: str) -> list[str]:
     """Liste des assertions `expect(...).toXxx(` du script, commentaires ignorés."""
