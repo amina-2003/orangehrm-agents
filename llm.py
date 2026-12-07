@@ -29,7 +29,24 @@ T = TypeVar("T", bound=BaseModel)
 class LLMError(RuntimeError):
     """Erreur d'appel au LLM ou réponse inexploitable."""
 
+def _with_rate_limit_retry(call, max_attempts=6):
+    """Réessaie après un 429 (limite de tokens par minute) en attendant le délai indiqué par l'API."""
+    import re
+    import time
 
+    import openai
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return call()
+        except openai.RateLimitError as exc:
+            if attempt == max_attempts:
+                raise
+            m = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", str(exc))
+            wait = (int(m.group(1) or 0) * 60 + float(m.group(2))) if m else 20.0
+            wait = min(wait + 2, 90)
+            print(f"  Limite de débit atteinte (429) : attente de {wait:.0f} s (essai {attempt}/{max_attempts})", flush=True)
+            time.sleep(wait)
 # --------------------------------------------------------------------------- #
 # Appel brut
 # --------------------------------------------------------------------------- #
@@ -41,7 +58,7 @@ def call_llm(system: str, prompt: str, *, max_tokens: int | None = None) -> str:
     if config.LLM_PROVIDER == "anthropic":
         return _call_anthropic(system, prompt, max_tokens)
     if config.LLM_PROVIDER == "openai":
-        return _call_openai(system, prompt, max_tokens)
+        return _with_rate_limit_retry(lambda: _call_openai(system, prompt, max_tokens))
     if config.LLM_PROVIDER == "ollama":
         return _call_ollama(system, prompt, max_tokens)
     raise LLMError(

@@ -65,7 +65,9 @@ def _messages(result: dict) -> list[str]:
     for m in (_clean(x, 4000) for x in raw if x):
         if m and m not in seen:
             seen.append(m)
-    return seen
+    # `error` et `errors[0]` répètent souvent le même texte, le second avec l'extrait de code en plus :
+    # on ne garde que la version la plus complète (sinon le message est doublé pour l'Agent 6).
+    return [m for m in seen if not any(o != m and o.startswith(m) for o in seen)]
 
 
 def _is_assertion(message: str) -> bool:
@@ -73,6 +75,12 @@ def _is_assertion(message: str) -> bool:
     car l'extrait de code qui suit un timeout peut contenir un expect(...) sans rapport."""
     first_line = message.strip().splitlines()[0] if message.strip() else ""
     return bool(re.match(r"(?:Error:\s*)?expect(?:\.\w+)?\(", first_line))
+
+
+def _is_locator_error(message: str) -> bool:
+    """Un expect(...) dont le locator est ambigu (« strict mode violation ») n'est pas un vrai échec
+    d'assertion : le script est mal écrit, la valeur attendue n'a même pas été comparée -> ERROR."""
+    return "strict mode violation" in message
 
 
 def parse_report(report: dict, test: GeneratedTest, *, rel=lambda p: p) -> TestResult:
@@ -108,7 +116,8 @@ def parse_report(report: dict, test: GeneratedTest, *, rel=lambda p: p) -> TestR
     elif first.get("status") in ("timedOut", "interrupted"):
         status = TestStatus.ERROR
     else:                                                      # "failed" : assertion ou erreur d'action
-        status = TestStatus.FAILED if any(_is_assertion(m) for m in messages) else TestStatus.ERROR
+        status = TestStatus.FAILED if any(_is_assertion(m) and not _is_locator_error(m) for m in messages) \
+            else TestStatus.ERROR
     return TestResult(**base, status=status, duration_ms=duration, error_message=message or "échec sans message",
                       screenshot_path=screenshot, trace_path=trace)
 

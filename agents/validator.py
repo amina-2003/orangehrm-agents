@@ -59,10 +59,24 @@ _FORBIDDEN = [
     (re.compile(r"test\.(?:skip|fixme)|\.skip\("), "test ignoré (skip/fixme) : un test ignoré ne vérifie rien"),
 ]
 
+# Erreurs récurrentes des scripts générés par un LLM sur OrangeHRM (chacune a fait échouer un vrai test)
+_BAD_GOTO = re.compile(r"""page\.goto\(\s*['"](?!web/index\.php/|https?:)""")
+_BARE_ROW = re.compile(r"""(?<!oxd-table-body )\.oxd-table-row\b""")
+_INPUT_TEXT = re.compile(r"""expect\(\s*page\.getBy(?:Placeholder|Label)\([^)]*\)\s*\)\s*\.toHaveText\(""")
+_ACCENT_IN_CHECK = re.compile(r"""(?:expect\(|getByText\(|toHaveText\(|toContainText\()[^\n]*[À-ÿ]""")
+_UPGRADE = re.compile(r"""name:\s*['"]Upgrade""")
+_QUALITY = [
+    (_BAD_GOTO, "URL invalide : toute URL commence par 'web/index.php/' (ex. page.goto('web/index.php/pim/viewEmployeeList'))"),
+    (_BARE_ROW, "locator('.oxd-table-row') désigne aussi la ligne d'en-tête : utiliser '.oxd-table-body .oxd-table-row'"),
+    (_INPUT_TEXT, "un champ de saisie se vérifie avec toHaveValue, pas toHaveText"),
+    (_ACCENT_IN_CHECK, "texte français dans une vérification : l'interface d'OrangeHRM est en anglais"),
+    (_UPGRADE, "le bouton « Upgrade » est une publicité, pas une fonctionnalité à tester"),
+]
+
 # Détection des assertions (remplace temporairement agents.repairer.assertion_signature)
 _COMMENTS = re.compile(r"(?<!:)//[^\n]*|/\*.*?\*/", re.DOTALL)
-_ASSERTION = re.compile(r"\bexpect(?:\.soft|\.poll)?\s*\([^;]*?\)\s*\.\s*(?:not\s*\.\s*)?to[A-Z]\w*\s*\(")
-
+_ASSERTION = re.compile(r"\bexpect(?:\.soft|\.poll)?\s*\([^;]*?\)\s*\.\s*(?:not\s*\.\s*)?to[A-Z]\w*\s*\(")_FILL_ON_TEXT = re.compile(
+    r"getByText\([^)]*\)(?:\.\w+\([^)]*\))*\s*\.\s*(?:fill|pressSequentially|type|selectOption|check)\(")
 
 def assertion_signature(code: str) -> list[str]:
     """Liste des assertions `expect(...).toXxx(` du script, commentaires ignorés."""
@@ -92,8 +106,16 @@ def _names_in_snapshot(exploration: ExplorationResult | None) -> set[str]:
 
 
 def _known(name: str, names: set[str]) -> bool:
+    """Playwright cherche le texte demandé DANS le nom accessible : `n in k`, pas l'inverse."""
     n = _norm(name)
-    return not n or any(n == k or n in k or k in n for k in names)
+    return not n or any(n in k for k in names)
+
+
+def _placeholders_in_snapshot(exploration: ExplorationResult | None) -> set[str]:
+    if exploration is None:
+        return set()
+    return {_norm(el.attributes["placeholder"]) for page in exploration.pages for el in page.elements
+            if el.attributes.get("placeholder")}
 
 
 class Validator:
@@ -105,6 +127,7 @@ class Validator:
         self._exploration_provider = exploration_provider
         self._tsc_runner = tsc_runner or self._run_tsc
         self.errors: dict[str, list[str]] = {}   # test_id -> erreurs du dernier contrôle (retour vers l'Agent 3)
+        self._placeholders: set[str] = set()
 
     # -- API orchestrateur ----------------------------------------------------- #
     def validate(self, tests: list[GeneratedTest]) -> list[ValidationReport]:
@@ -112,6 +135,7 @@ class Validator:
             return []
         exploration = self._exploration()
         names = _names_in_snapshot(exploration)
+        self._placeholders = _placeholders_in_snapshot(exploration)
         tsc_errors = self._tsc_runner() if any(self._resolve(t.file_path).exists() for t in tests) else {}
 
         reports = []
@@ -188,10 +212,15 @@ class Validator:
         if code is None:
             return self._check("locators", ["fichier introuvable"])
         problems = [message for pattern, message in _FORBIDDEN[:3] if pattern.search(code)]
+        problems += [message for pattern, message in _QUALITY if pattern.search(code)]
         if has_snapshot:
-            used = [m.group(2) for m in _ROLE_NAME.finditer(code)] + [m.group(2) for m in _BY_TEXT_ATTR.finditer(code)]
+            roles = [m.group(2) for m in _ROLE_NAME.finditer(code)]
+            labels = [m.group(2) for m in _BY_TEXT_ATTR.finditer(code) if not m.group(0).startswith("getByPlaceholder")]
+            holders = [m.group(2) for m in _BY_TEXT_ATTR.finditer(code) if m.group(0).startswith("getByPlaceholder")]
             problems += [f"locator absent du snapshot de l'interface : {u!r}"
-                         for u in dict.fromkeys(used) if not _known(u, names)]
+                         for u in dict.fromkeys(roles + labels) if not _known(u, names)]
+            problems += [f"getByPlaceholder({u!r}) : aucun champ n'a ce placeholder (voir la liste des éléments de la page)"
+                         for u in dict.fromkeys(holders) if not _known(u, self._placeholders)]
         return self._check("locators", problems)
 
     def _assertions(self, code: str | None) -> ValidationCheck:

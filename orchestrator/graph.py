@@ -16,6 +16,9 @@ Il ne fait le travail d'aucun agent. Il :
 Contrat à respecter par les agents : une vérification `Vn` donne un test `Tn`
 (`test_id_for`). Un script réparé garde son `test_id` et incrémente `attempt`.
 
+L'Agent 6 (`repair`) est optionnel : sans lui, aucune réparation n'est tentée et un test
+échoué reste échoué jusqu'à l'évaluation.
+
 Les agents sont injectés (`AgentSet`) : les tests utilisent de faux agents, la
 production branche les vrais (`orchestrator.run.default_agents`).
 """
@@ -24,7 +27,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Optional
 
 from langgraph.graph import END, START, StateGraph
 from pydantic import Field
@@ -60,8 +63,9 @@ class AgentSet:
     generate: Callable[[AnalysisResult, TestRequest, list[Verification]], list[GeneratedTest]]
     validate: Callable[[list[GeneratedTest]], list[ValidationReport]]
     execute: Callable[[list[GeneratedTest]], list[TestResult]]
-    repair: Callable[[list[TestResult], dict[str, GeneratedTest]], list[GeneratedTest]]
     evaluate: Callable[[GraphState], Metrics]
+    # Agent 6 : optionnel. Sans lui, aucune réparation n'est tentée.
+    repair: Optional[Callable[[list[TestResult], dict[str, GeneratedTest]], list[GeneratedTest]]] = None
 
 
 # --------------------------------------------------------------------------- #
@@ -153,6 +157,8 @@ def route_after_execute(state: GraphState, max_repair: int) -> str:
 def build_graph(agents: AgentSet, *, max_repair: int | None = None, max_regen: int | None = None):
     max_repair = config.MAX_REPAIR_ATTEMPTS if max_repair is None else max_repair
     max_regen = config.MAX_REPAIR_ATTEMPTS if max_regen is None else max_regen
+    if agents.repair is None:
+        max_repair = 0      # pas d'Agent 6 : aucune réparation, le flux va directement à l'évaluation
 
     def step(state: GraphState, name: str, **updates) -> dict:
         log.info("→ %s", name)
@@ -187,6 +193,8 @@ def build_graph(agents: AgentSet, *, max_repair: int | None = None, max_regen: i
         return step(state, "execute", results=state.results + results)
 
     def repair(state: GraphState) -> dict:
+        if agents.repair is None:       # garde-fou : normalement jamais atteint (max_repair = 0)
+            return step(state, "repair")
         ids = to_repair(state, max_repair)
         tests = _tests(state)
         failures = [_last_result(state, i) for i in ids]
@@ -225,6 +233,7 @@ def build_graph(agents: AgentSet, *, max_repair: int | None = None, max_regen: i
 
 def run_pipeline(agents: AgentSet, request: TestRequest, **limits) -> GraphState:
     """Exécute le pipeline complet et retourne l'état final."""
+    limits.pop("label", None)   # le label sert à l'évaluateur, pas à la construction du graphe
     result = build_graph(agents, **limits).invoke(
         GraphState(request=request), config={"recursion_limit": 100})
     return GraphState.model_validate(result)

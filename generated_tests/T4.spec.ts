@@ -1,14 +1,26 @@
 import { test, expect } from '@playwright/test';
-import { login } from '../tests_e2e/helpers';
-
-test('V4: Le formulaire d\'ajout d\'employé est affiché', async ({ page }) => {
+import { login, uniqueId, createEmployee, deleteEmployeeById, employeeIdInput } from '../tests_e2e/helpers';
+test('V4: Modification d\'un employé de test', async ({ page }) => {
   await login(page);
-  await page.goto('web/index.php/pim/addEmployee');
 
-  await expect(page.getByRole('heading', { name: 'Add Employee' })).toBeVisible();
-  await expect(page.getByPlaceholder('Type for hints...')).toBeVisible();
-  await expect(page.getByText('Employee Id')).toBeVisible();
-  await expect(page.locator('.oxd-input-group').filter({ hasText: 'Employment Status' }).locator('.oxd-select-text')).toBeVisible();
-  await expect(page.locator('.oxd-input-group').filter({ hasText: 'Job Title' }).locator('.oxd-select-text')).toBeVisible();
-  await expect(page.locator('.oxd-input-group').filter({ hasText: 'Sub Unit' }).locator('.oxd-select-text')).toBeVisible();
+  const id = uniqueId();
+  const firstName = 'Demo' + id;
+  const lastName = 'Last' + id;
+
+  await createEmployee(page, firstName, lastName, id);
+
+  const employeeId = await employeeIdInput(page).inputValue();
+
+  try {
+    const lastNameField = page.getByPlaceholder('Last Name');
+    await expect(lastNameField).toHaveValue(lastName);
+
+    await lastNameField.fill('ModifiedLastName');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(page.getByText('Successfully Updated').first()).toBeVisible();
+    await expect(lastNameField).toHaveValue('ModifiedLastName');
+  } finally {
+    await deleteEmployeeById(page, employeeId);
+  }
 });

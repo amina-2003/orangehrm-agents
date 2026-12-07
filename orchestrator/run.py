@@ -1,8 +1,6 @@
-"""Lance le pipeline.
+"""Lance le pipeline (sans l'Agent 6 pour le moment).
 
     python -m orchestrator.run --fake                       # agents factices : teste le graphe
-    python -m orchestrator.run --fake --fail T2             # T2 échoue puis est réparé
-    python -m orchestrator.run --fake --never-fixable T3    # T3 atteint la limite de reprises
     python -m orchestrator.run --label avec-rag             # vrais agents, métriques dans artifacts/
     python -m orchestrator.run --no-rag --label sans-rag
 """
@@ -18,19 +16,17 @@ from schemas import TestRequest
 
 
 def default_agents(label: str = "run") -> AgentSet:
-    """Les vrais agents, y compris l'évaluateur."""
+    """Les vrais agents disponibles (1 à 5) et l'évaluateur. L'Agent 6 n'est pas branché."""
     from agents.analyst import analyze
     from agents.executor import Executor
-    from evaluator.evaluator import Evaluator
     from agents.explorer import run_exploration
     from agents.generator import Generator
-    from agents.repairer import Repairer
     from agents.validator import Validator
+    from evaluator.evaluator import Evaluator
 
     validator = Validator()
     # L'Agent 3 reçoit les erreurs de l'Agent 4 quand il doit régénérer un script refusé
     generator = Generator(feedback=lambda test_id: validator.errors.get(test_id, []))
-    repairer = Repairer()
     executor = Executor()
     return AgentSet(
         explore=lambda request: run_exploration(),        # écrit aussi artifacts/pim_snapshot.json
@@ -38,9 +34,7 @@ def default_agents(label: str = "run") -> AgentSet:
         generate=generator.generate,
         validate=validator.validate,
         execute=executor.execute,
-        repair=repairer.repair,
         evaluate=Evaluator(label=label, execute=executor.execute).evaluate,
-        after_execute=repairer.after_execute,
     )
 
 
@@ -54,7 +48,7 @@ def main() -> None:
     p.add_argument("--no-rag", action="store_true")
     p.add_argument("--stability-runs", type=int, default=3,
                    help="nombre d'exécutions par test pour la stabilité (1 = pas de ré-exécution)")
-    p.add_argument("--label", default=None, help="étiquette du lancement dans Grafana (ex. avec-rag, sans-rag)")
+    p.add_argument("--label", default=None, help="étiquette du lancement (ex. avec-rag, sans-rag)")
     args = p.parse_args()
 
     label = args.label or ("sans-rag" if args.no_rag else "avec-rag")

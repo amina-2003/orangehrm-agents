@@ -41,7 +41,8 @@ from schemas import (
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "generator-v1"
+PROMPT_VERSION = "generator-v2"
+HELPERS = ["login", "uniqueId", "createEmployee", "searchById", "deleteEmployeeById", "employeeIdInput"]
 HELPER_IMPORT = "import { login } from '../tests_e2e/helpers';"
 PW_IMPORT = "import { test, expect } from '@playwright/test';"
 
@@ -49,21 +50,56 @@ SYSTEM_PROMPT = """You write Playwright Test (TypeScript) end-to-end tests for t
 Write ONE test file for the verification you are given.
 
 Rules:
-- The file starts with exactly these two imports and no other import:
+- The only imports allowed are:
     import { test, expect } from '@playwright/test';
-    import { login } from '../tests_e2e/helpers';
+    import { login, ... } from '../tests_e2e/helpers';   // list only the helpers you really use
 - Exactly one top-level test: test('<verification id>: <title>', async ({ page }) => { ... });
   Its first statement is `await login(page);`.
+- Helpers available (use them instead of rewriting these flows):
+    login(page)                                  log in
+    uniqueId(): string                           unique 8-digit fictitious employee id
+    createEmployee(page, firstName, lastName, id)  create an employee through the UI; ends on his edit page
+    searchById(page, id)                         open the employee list filtered on that Employee Id
+    deleteEmployeeById(page, id)                 delete that employee (cleanup)
+    employeeIdInput(page)                        the 'Employee Id' input (add form or list filter)
 - URLs are relative to the base URL and have NO leading slash,
   e.g. await page.goto('web/index.php/pim/addEmployee');
 - Use only the elements listed under "Elements" and the suggested locators. Prefer
   getByRole / getByPlaceholder / getByLabel. Never use XPath. Never invent an element.
 - Use web-first assertions (await expect(locator).toBeVisible(), toHaveText, toHaveValue, toHaveURL ...).
   The test MUST contain at least one assertion that checks the expected outcome of the verification.
-- Never use waitForTimeout, expect(await ...), test.skip or try/catch.
-- Test data must be fictitious and unique, e.g. const firstName = 'Test' + Date.now();
+- Never use waitForTimeout, expect(await ...), test.skip or catch. try/finally is allowed ONLY to run the cleanup.
+- Test data must be fictitious and unique: const id = uniqueId(); const firstName = 'Demo' + id;
+- A test that creates data must delete it: createEmployee(...); try { ...checks... } finally { await deleteEmployeeById(page, id); }
+- Check a real outcome (a created/changed value, a message, a count), not only that an element is visible.
 - Do not read files, call the network or print secrets.
 - Answer with the complete file in a single ```typescript code block and nothing else.
+
+Facts about the OrangeHRM interface (always true, follow them):
+- The UI is in ENGLISH. Never assert French text. Use only English texts in assertions.
+- Use ONLY the elements listed under the page where the test happens. An element listed under
+  another page does not exist on this page (e.g. 'Type for hints...' belongs to the employee list only).
+- Employee list table: it has a HEADER row and data rows. Never use locator('.oxd-table-row') alone
+  (it matches 2+ elements). Data rows: page.locator('.oxd-table-body .oxd-table-row'), then .first().
+  Open an employee by clicking a data row; there is no 'Personal Details' link in the list.
+- Searching an unknown employee shows the text 'No Records Found'.
+- Empty required field: the message under the field is exactly 'Required'
+  (page.locator('.oxd-input-field-error-message').first()).
+- A successful save shows the toast 'Successfully Updated' (edit) or 'Successfully Saved' (add).
+- Inputs: use toHaveValue, never toHaveText. Buttons are 'Save', 'Search', 'Reset', 'Add'. No other buttons exist.
+- Edit page URL: web/index.php/pim/viewPersonalDetails/empNumber/<n>. Every URL starts with web/index.php/.
+- The 'Upgrade' button in the top bar is an advertisement: never click it.
+- On the edit page the form fills in AFTER it opens: before typing, wait for the loaded value, e.g.
+  await expect(page.getByPlaceholder('Last Name')).toHaveValue('Before');
+
+Idioms (reuse them):
+  const row = page.locator('.oxd-table-body .oxd-table-row').filter({ hasText: id });
+  await expect(row).toHaveCount(1);
+  await expect(page.getByText('No Records Found').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.oxd-input-field-error-message')).toHaveText(['Required', 'Required']);
+  await expect(page.getByText('Successfully Updated').first()).toBeVisible();
+  await page.reload(); await expect(page.getByPlaceholder('Last Name')).toHaveValue(newLastName);
 """
 
 USER_PROMPT = """## Verification
@@ -131,20 +167,57 @@ def select_elements(exploration: ExplorationResult | None, targets: list[str],
     return chosen[:limit]
 
 
+def format_elements_by_page(exploration: ExplorationResult | None, chosen: list[UIElement]) -> str:
+    """Éléments regroupés PAR PAGE : le LLM ne doit pas utiliser un élément d'une page sur une autre."""
+    if exploration is None or not chosen:
+        return "(none)"
+    keys = {(e.name, e.locator_hint) for e in chosen}
+    blocks = []
+    for page in exploration.pages:
+        lines = [f'- {e.role} "{e.name}" -> {e.locator_hint}'
+                 for e in page.elements if (e.name, e.locator_hint) in keys]
+        if lines:
+            blocks.append(f"### Page: {relative_url(page.url)}\n" + "\n".join(lines))
+    return "\n\n".join(blocks) or "(none)"
+
+
 def extract_code(text: str) -> str:
     """Isole le code d'une réponse (bloc ```typescript ... ``` ou texte brut)."""
     match = re.search(r"```(?:typescript|ts)?[ \t]*\n(.*?)```", text, re.DOTALL | re.IGNORECASE)
     return (match.group(1) if match else text).strip()
 
 
+_GOTO_RELATIVE = re.compile(r"""(page\.goto\(\s*)(['"])(?!/?web/index\.php/|https?:)/?([^'"]*)\2""")
+_BARE_ROW = re.compile(r"""locator\(\s*(['"])\.oxd-table-row\1\s*\)""")
+_HINTS_INPUT = re.compile(r"""(getByPlaceholder\(\s*(['"])Type for hints\.\.\.\2\s*\))(?!\s*\.(?:first|nth|last)\()""")
+
+
+def fix_known_mistakes(code: str) -> str:
+    """Corrections déterministes des erreurs récurrentes du LLM sur OrangeHRM (le prompt ne suffit pas
+    toujours avec un petit modèle) : préfixe d'URL, ligne d'en-tête du tableau, champ en double."""
+    code = re.sub(r"""(page\.goto\(\s*['"])/(web/index\.php/)""", r"\1\2", code)
+    code = _GOTO_RELATIVE.sub(lambda m: f"{m.group(1)}{m.group(2)}web/index.php/{m.group(3)}{m.group(2)}", code)
+    code = _BARE_ROW.sub("locator('.oxd-table-body .oxd-table-row')", code)
+    return _HINTS_INPUT.sub(r"\1.first()", code)
+
+
+_HELPER_IMPORT_LINE = re.compile(r"""^[ \t]*import\s*\{[^}]*\}\s*from\s*['"]\.\./tests_e2e/helpers['"]\s*;?[ \t]*\n?""", re.M)
+
+
 def normalize_script(code: str) -> str:
-    """Garantit les importations attendues, sans modifier le reste du script."""
-    lines = []
-    if not re.search(r"import\s*\{[^}]*\btest\b[^}]*\}\s*from\s*['\"]@playwright/test['\"]", code):
-        lines.append(PW_IMPORT)
-    if "login(" in code and "tests_e2e/helpers" not in code:
-        lines.append(HELPER_IMPORT)
-    return "\n".join(lines + [code]).strip() + "\n"
+    """Garantit les importations attendues et corrige les erreurs connues du LLM.
+
+    L'import des aides est reconstruit d'après ce que le script utilise vraiment : ni oubli, ni import inutile."""
+    code = fix_known_mistakes(code)
+    body = _HELPER_IMPORT_LINE.sub("", code)
+    used = [h for h in HELPERS if re.search(rf"\b{h}\b", body)]
+    pw = re.search(r"^[ \t]*import\s*\{[^}]*\btest\b[^}]*\}\s*from\s*['\"]@playwright/test['\"]\s*;?[ \t]*\n?", body, re.M)
+    lines = [pw.group(0).strip() if pw else PW_IMPORT]
+    if pw:
+        body = body[:pw.start()] + body[pw.end():]
+    if used:
+        lines.append(f"import {{ {', '.join(used)} }} from '../tests_e2e/helpers';")
+    return "\n".join(lines + [body.strip()]).strip() + "\n"
 
 
 # --------------------------------------------------------------------------- #
@@ -205,7 +278,7 @@ class Generator:
             steps="\n".join(f"{i}. {s}" for i, s in enumerate(v.steps, 1)), expected=v.expected,
             pages="\n".join(f"- {relative_url(p.url)}  ({', '.join(p.headings[-1:])})" for p in exploration.pages)
                   if exploration else "(snapshot unavailable)",
-            elements="\n".join(f'- {e.role} "{e.name}" -> {e.locator_hint}' for e in elements) or "(none)",
+            elements=format_elements_by_page(exploration, elements),
             context=context or "(none)", feedback=feedback)
 
         try:
