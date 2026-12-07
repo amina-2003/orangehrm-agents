@@ -1,0 +1,23 @@
+# Grafana pour suivre la consommation des agents.
+#   cd grafana
+#   docker compose up -d        puis http://localhost:3000
+services:
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: agents-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_INSTALL_PLUGINS: frser-sqlite-datasource     # lit la base SQLite des mesures
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}   # changez-le : export / .env GRAFANA_PASSWORD
+      GF_USERS_DEFAULT_THEME: light
+    volumes:
+      - ../data:/data:ro                              # data/metrics.db, en lecture seule
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_storage:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  grafana_storage:

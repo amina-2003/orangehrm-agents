@@ -1,0 +1,534 @@
+{
+  "uid": "agents-consumption",
+  "title": "Consommation des agents",
+  "tags": [
+    "agents",
+    "llm",
+    "rag"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "label",
+        "label": "Étiquette",
+        "type": "query",
+        "datasource": {
+          "type": "frser-sqlite-datasource",
+          "uid": "agents-sqlite"
+        },
+        "multi": true,
+        "includeAll": true,
+        "query": "SELECT DISTINCT label FROM runs ORDER BY label",
+        "definition": "SELECT DISTINCT label FROM runs ORDER BY label",
+        "refresh": 2,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Appels LLM",
+      "description": "Nombre d'appels au LLM sur la période",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT COUNT(*) AS \"Appels LLM\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0",
+          "rawQueryText": "SELECT COUNT(*) AS \"Appels LLM\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Tokens d'entrée",
+      "description": "Tokens envoyés au LLM (prompt). Estimés (1 token ≈ 4 caractères) si le fournisseur ne les communique pas.",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT COALESCE(SUM(c.input_tokens), 0) AS \"Tokens d'entrée\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0",
+          "rawQueryText": "SELECT COALESCE(SUM(c.input_tokens), 0) AS \"Tokens d'entrée\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Tokens de sortie",
+      "description": "Tokens générés par le LLM",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT COALESCE(SUM(c.output_tokens), 0) AS \"Tokens de sortie\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0",
+          "rawQueryText": "SELECT COALESCE(SUM(c.output_tokens), 0) AS \"Tokens de sortie\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Succès des appels",
+      "description": "Part des appels sans erreur (hors JSON invalide, voir « Relances »)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT ROUND(100.0 * AVG(c.success), 1) AS \"Succès\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0",
+          "rawQueryText": "SELECT ROUND(100.0 * AVG(c.success), 1) AS \"Succès\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Durée moyenne d'un appel",
+      "description": "",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT ROUND(AVG(c.duration_ms) / 1000.0, 2) AS \"Durée\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0",
+          "rawQueryText": "SELECT ROUND(AVG(c.duration_ms) / 1000.0, 2) AS \"Durée\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Coût estimé",
+      "description": "Nécessite LLM_PRICE_IN_PER_MTOK et LLM_PRICE_OUT_PER_MTOK dans .env. 0 pour un modèle local (Ollama).",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT ROUND(COALESCE(SUM(c.est_cost), 0), 4) AS \"Coût\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0",
+          "rawQueryText": "SELECT ROUND(COALESCE(SUM(c.est_cost), 0), 4) AS \"Coût\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "barchart",
+      "title": "Tokens par agent",
+      "description": "",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT c.agent AS agent, SUM(c.input_tokens) AS \"Entrée\", SUM(c.output_tokens) AS \"Sortie\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 GROUP BY c.agent ORDER BY agent",
+          "rawQueryText": "SELECT c.agent AS agent, SUM(c.input_tokens) AS \"Entrée\", SUM(c.output_tokens) AS \"Sortie\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 GROUP BY c.agent ORDER BY agent"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "agent",
+        "stacking": "normal",
+        "legend": {
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Temps passé par agent (s)",
+      "description": "Inclut les agents sans LLM : exploration, validation, exécution Playwright.",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT a.agent AS agent, ROUND(SUM(a.duration_ms) / 1000.0, 1) AS \"Durée (s)\" FROM agent_runs a JOIN runs r ON r.run_id = a.run_id WHERE r.label IN (${label:singlequote}) AND a.ts >= $__from/1000.0 AND a.ts <= $__to/1000.0 GROUP BY a.agent ORDER BY agent",
+          "rawQueryText": "SELECT a.agent AS agent, ROUND(SUM(a.duration_ms) / 1000.0, 1) AS \"Durée (s)\" FROM agent_runs a JOIN runs r ON r.run_id = a.run_id WHERE r.label IN (${label:singlequote}) AND a.ts >= $__from/1000.0 AND a.ts <= $__to/1000.0 GROUP BY a.agent ORDER BY agent"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "agent",
+        "stacking": "normal",
+        "legend": {
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Appels, échecs et relances par agent",
+      "description": "Une relance = nouvel appel après une réponse JSON invalide : elle double le coût de l'étape.",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT c.agent AS \"Agent\", COUNT(*) AS \"Appels\", SUM(1 - c.success) AS \"Échecs\", SUM(c.attempt > 0) AS \"Relances\", ROUND(AVG(c.duration_ms) / 1000.0, 1) AS \"Durée moy. (s)\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 GROUP BY c.agent ORDER BY \"Appels\" DESC",
+          "rawQueryText": "SELECT c.agent AS \"Agent\", COUNT(*) AS \"Appels\", SUM(1 - c.success) AS \"Échecs\", SUM(c.attempt > 0) AS \"Relances\", ROUND(AVG(c.duration_ms) / 1000.0, 1) AS \"Durée moy. (s)\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 GROUP BY c.agent ORDER BY \"Appels\" DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Tokens par lancement du pipeline, par agent",
+      "description": "Un point par lancement : repérez les lancements coûteux.",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 16,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "time series",
+          "queryText": "SELECT r.started_at AS time, SUM(CASE WHEN c.agent = 'analyst' THEN c.input_tokens + c.output_tokens ELSE 0 END) AS analyst, SUM(CASE WHEN c.agent = 'generator' THEN c.input_tokens + c.output_tokens ELSE 0 END) AS generator, SUM(CASE WHEN c.agent = 'repairer' THEN c.input_tokens + c.output_tokens ELSE 0 END) AS repairer FROM runs r JOIN llm_calls c ON c.run_id = r.run_id WHERE r.label IN (${label:singlequote}) AND r.started_at >= $__from/1000.0 AND r.started_at <= $__to/1000.0 GROUP BY r.run_id ORDER BY r.started_at",
+          "rawQueryText": "SELECT r.started_at AS time, SUM(CASE WHEN c.agent = 'analyst' THEN c.input_tokens + c.output_tokens ELSE 0 END) AS analyst, SUM(CASE WHEN c.agent = 'generator' THEN c.input_tokens + c.output_tokens ELSE 0 END) AS generator, SUM(CASE WHEN c.agent = 'repairer' THEN c.input_tokens + c.output_tokens ELSE 0 END) AS repairer FROM runs r JOIN llm_calls c ON c.run_id = r.run_id WHERE r.label IN (${label:singlequote}) AND r.started_at >= $__from/1000.0 AND r.started_at <= $__to/1000.0 GROUP BY r.run_id ORDER BY r.started_at",
+          "timeColumns": [
+            "time"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Comparaison avec / sans RAG",
+      "description": "Le RAG ajoute du contexte aux prompts : ce tableau chiffre son coût en tokens et en temps.",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT CASE r.rag_enabled WHEN 1 THEN 'Avec RAG' WHEN 0 THEN 'Sans RAG' ELSE 'Inconnu' END AS \"Configuration\", COUNT(DISTINCT r.run_id) AS \"Lancements\", ROUND(1.0 * SUM(c.input_tokens + c.output_tokens) / COUNT(DISTINCT r.run_id), 0) AS \"Tokens / lancement\", ROUND(SUM(c.duration_ms) / 1000.0 / COUNT(DISTINCT r.run_id), 1) AS \"Temps LLM / lancement (s)\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 GROUP BY r.rag_enabled",
+          "rawQueryText": "SELECT CASE r.rag_enabled WHEN 1 THEN 'Avec RAG' WHEN 0 THEN 'Sans RAG' ELSE 'Inconnu' END AS \"Configuration\", COUNT(DISTINCT r.run_id) AS \"Lancements\", ROUND(1.0 * SUM(c.input_tokens + c.output_tokens) / COUNT(DISTINCT r.run_id), 0) AS \"Tokens / lancement\", ROUND(SUM(c.duration_ms) / 1000.0 / COUNT(DISTINCT r.run_id), 1) AS \"Temps LLM / lancement (s)\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 GROUP BY r.rag_enabled"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Appels LLM les plus lents",
+      "description": "",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "agents-sqlite"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "agents-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT datetime(c.ts, 'unixepoch', 'localtime') AS \"Heure\", c.agent AS \"Agent\", c.model AS \"Modèle\", ROUND(c.duration_ms / 1000.0, 1) AS \"Durée (s)\", c.input_tokens AS \"Tokens in\", c.output_tokens AS \"Tokens out\", c.attempt AS \"Tentative\", COALESCE(c.error, '') AS \"Erreur\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 ORDER BY c.duration_ms DESC LIMIT 10",
+          "rawQueryText": "SELECT datetime(c.ts, 'unixepoch', 'localtime') AS \"Heure\", c.agent AS \"Agent\", c.model AS \"Modèle\", ROUND(c.duration_ms / 1000.0, 1) AS \"Durée (s)\", c.input_tokens AS \"Tokens in\", c.output_tokens AS \"Tokens out\", c.attempt AS \"Tentative\", COALESCE(c.error, '') AS \"Erreur\" FROM llm_calls c JOIN runs r ON r.run_id = c.run_id WHERE r.label IN (${label:singlequote}) AND c.ts >= $__from/1000.0 AND c.ts <= $__to/1000.0 ORDER BY c.duration_ms DESC LIMIT 10"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

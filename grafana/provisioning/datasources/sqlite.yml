@@ -1,0 +1,13 @@
+apiVersion: 1
+
+datasources:
+  - name: Agents (SQLite)
+    uid: agents-sqlite
+    type: frser-sqlite-datasource
+    access: proxy
+    isDefault: true
+    editable: false
+    jsonData:
+      path: /data/metrics.db      # le dossier data/ du projet est monté sur /data (voir docker-compose.yml)
+      pathPrefix: "file:"
+      pathOptions: mode=ro        # lecture seule : Grafana ne peut pas modifier les mesures
