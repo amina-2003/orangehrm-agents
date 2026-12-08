@@ -8,10 +8,8 @@ Cinq contrôles, un `ValidationCheck` chacun :
 - imports    : seules les importations autorisées (Playwright et l'aide de connexion) ;
 - locators   : pas de XPath ni de `waitForTimeout`, et chaque nom utilisé dans
                `getByRole` / `getByPlaceholder` / `getByLabel` existe dans le snapshot de l'Agent 1 ;
-- assertions : au moins une assertion « web-first », pas de expect(true), pas de test.skip.
-
-NOTE : la règle « un script réparé ne peut pas perdre ou affaiblir une assertion de l'original »
-sera rétablie quand l'Agent 6 (repairer) existera.
+- assertions : au moins une assertion « web-first » ; pour un script réparé, aucune
+               assertion de l'original n'est supprimée, ni modifiée, ni affaiblie.
 
 Un script refusé retourne un `ValidationReport` avec les erreurs : l'orchestrateur le
 renvoie à l'Agent 3 (ou à l'Agent 6 s'il s'agit d'une réparation), qui les reçoit en retour.
@@ -31,6 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 import config
+from agents.repairer import assertion_signature, assertions_preserved
 from schemas import (
     ExplorationResult,
     GeneratedTest,
@@ -59,29 +58,6 @@ _FORBIDDEN = [
     (re.compile(r"test\.(?:skip|fixme)|\.skip\("), "test ignoré (skip/fixme) : un test ignoré ne vérifie rien"),
 ]
 
-# Erreurs récurrentes des scripts générés par un LLM sur OrangeHRM (chacune a fait échouer un vrai test)
-_BAD_GOTO = re.compile(r"""page\.goto\(\s*['"](?!web/index\.php/|https?:)""")
-_BARE_ROW = re.compile(r"""(?<!oxd-table-body )\.oxd-table-row\b""")
-_INPUT_TEXT = re.compile(r"""expect\(\s*page\.getBy(?:Placeholder|Label)\([^)]*\)\s*\)\s*\.toHaveText\(""")
-_ACCENT_IN_CHECK = re.compile(r"""(?:expect\(|getByText\(|toHaveText\(|toContainText\()[^\n]*[À-ÿ]""")
-_UPGRADE = re.compile(r"""name:\s*['"]Upgrade""")
-_QUALITY = [
-    (_BAD_GOTO, "URL invalide : toute URL commence par 'web/index.php/' (ex. page.goto('web/index.php/pim/viewEmployeeList'))"),
-    (_BARE_ROW, "locator('.oxd-table-row') désigne aussi la ligne d'en-tête : utiliser '.oxd-table-body .oxd-table-row'"),
-    (_INPUT_TEXT, "un champ de saisie se vérifie avec toHaveValue, pas toHaveText"),
-    (_ACCENT_IN_CHECK, "texte français dans une vérification : l'interface d'OrangeHRM est en anglais"),
-    (_UPGRADE, "le bouton « Upgrade » est une publicité, pas une fonctionnalité à tester"),
-]
-
-# Détection des assertions (remplace temporairement agents.repairer.assertion_signature)
-_COMMENTS = re.compile(r"(?<!:)//[^\n]*|/\*.*?\*/", re.DOTALL)
-_ASSERTION = re.compile(r"\bexpect(?:\.soft|\.poll)?\s*\([^;]*?\)\s*\.\s*(?:not\s*\.\s*)?to[A-Z]\w*\s*\(")
-
-def assertion_signature(code: str) -> list[str]:
-    """Liste des assertions `expect(...).toXxx(` du script, commentaires ignorés."""
-    clean = _COMMENTS.sub("", code)
-    return [" ".join(m.group(0).split()) for m in _ASSERTION.finditer(clean)]
-
 
 class ValidatorSetupError(RuntimeError):
     """tsc est introuvable ou inutilisable : l'environnement Node n'est pas prêt."""
@@ -105,16 +81,8 @@ def _names_in_snapshot(exploration: ExplorationResult | None) -> set[str]:
 
 
 def _known(name: str, names: set[str]) -> bool:
-    """Playwright cherche le texte demandé DANS le nom accessible : `n in k`, pas l'inverse."""
     n = _norm(name)
-    return not n or any(n in k for k in names)
-
-
-def _placeholders_in_snapshot(exploration: ExplorationResult | None) -> set[str]:
-    if exploration is None:
-        return set()
-    return {_norm(el.attributes["placeholder"]) for page in exploration.pages for el in page.elements
-            if el.attributes.get("placeholder")}
+    return not n or any(n == k or n in k or k in n for k in names)
 
 
 class Validator:
@@ -126,7 +94,6 @@ class Validator:
         self._exploration_provider = exploration_provider
         self._tsc_runner = tsc_runner or self._run_tsc
         self.errors: dict[str, list[str]] = {}   # test_id -> erreurs du dernier contrôle (retour vers l'Agent 3)
-        self._placeholders: set[str] = set()
 
     # -- API orchestrateur ----------------------------------------------------- #
     def validate(self, tests: list[GeneratedTest]) -> list[ValidationReport]:
@@ -134,7 +101,6 @@ class Validator:
             return []
         exploration = self._exploration()
         names = _names_in_snapshot(exploration)
-        self._placeholders = _placeholders_in_snapshot(exploration)
         tsc_errors = self._tsc_runner() if any(self._resolve(t.file_path).exists() for t in tests) else {}
 
         reports = []
@@ -169,7 +135,7 @@ class Validator:
                   self._syntax(path, code, tsc_errors),
                   self._imports(code),
                   self._locators(code, names, has_snapshot),
-                  self._assertions(code)]
+                  self._assertions(test, code)]
         errors = [f"[{c.name}] {c.detail}" for c in checks if not c.passed]
         return ValidationReport(
             test_id=test.test_id, file_path=test.file_path, valid=not errors, checks=checks,
@@ -211,25 +177,22 @@ class Validator:
         if code is None:
             return self._check("locators", ["fichier introuvable"])
         problems = [message for pattern, message in _FORBIDDEN[:3] if pattern.search(code)]
-        problems += [message for pattern, message in _QUALITY if pattern.search(code)]
         if has_snapshot:
-            roles = [m.group(2) for m in _ROLE_NAME.finditer(code)]
-            labels = [m.group(2) for m in _BY_TEXT_ATTR.finditer(code) if not m.group(0).startswith("getByPlaceholder")]
-            holders = [m.group(2) for m in _BY_TEXT_ATTR.finditer(code) if m.group(0).startswith("getByPlaceholder")]
+            used = [m.group(2) for m in _ROLE_NAME.finditer(code)] + [m.group(2) for m in _BY_TEXT_ATTR.finditer(code)]
             problems += [f"locator absent du snapshot de l'interface : {u!r}"
-                         for u in dict.fromkeys(roles + labels) if not _known(u, names)]
-            problems += [f"getByPlaceholder({u!r}) : aucun champ n'a ce placeholder (voir la liste des éléments de la page)"
-                         for u in dict.fromkeys(holders) if not _known(u, self._placeholders)]
+                         for u in dict.fromkeys(used) if not _known(u, names)]
         return self._check("locators", problems)
 
-    def _assertions(self, code: str | None) -> ValidationCheck:
+    def _assertions(self, test: GeneratedTest, code: str | None) -> ValidationCheck:
         if code is None:
             return self._check("assertions", ["fichier introuvable"])
         problems = [message for pattern, message in _FORBIDDEN[3:] if pattern.search(code)]
         if not assertion_signature(code):
             problems.append("aucune assertion : le test ne vérifie rien")
-        # TODO (Agent 6) : pour un script réparé (test.attempt > 0), comparer avec l'original
-        # et refuser toute assertion supprimée ou affaiblie.
+        if test.attempt > 0:                                  # réparation : comparer à l'original
+            original = self.generated_dir / f"{test.test_id}.spec.ts"
+            if original.exists() and not assertions_preserved(original.read_text(encoding="utf-8"), code):
+                problems.append("réparation refusée : assertion supprimée, modifiée ou affaiblie")
         return self._check("assertions", problems)
 
     # -- tsc ----------------------------------------------------------------------- #

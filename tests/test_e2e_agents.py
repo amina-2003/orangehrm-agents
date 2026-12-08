@@ -113,7 +113,7 @@ def test_full_pipeline_repairs_a_test_broken_by_a_ui_change(e2e_dir, chromium_pa
         el = schemas.UIElement(role="button", name=button, tag="button",
                                locator_hint=f"page.getByRole('button', {{ name: '{button}' }})")
         return schemas.ExplorationResult(pages=[schemas.PageSnapshot(url=f"{site}/hello.html", title="t",
-                                                                     headings=["Hello"], elements=[el])])
+                                                                     headings=["Hello OrangeHRM"], elements=[el])])
 
     known = {"ui": ui("Submit")}            # snapshot périmé : le bouton s'appelait « Submit »
     gen_dir = e2e_dir.parent / "generated_tests"

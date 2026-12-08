@@ -1,0 +1,63 @@
+{
+  "features": [
+    { "id": "F1", "name": "Validation du formulaire d'ajout d'employé", "description": "" },
+    { "id": "F2", "name": "Recherche d'un employé", "description": "" }
+  ],
+  "verifications": [
+    {
+      "id": "V101",
+      "feature_id": "F1",
+      "title": "Les champs prénom et nom sont obligatoires",
+      "steps": [
+        "Open web/index.php/pim/addEmployee",
+        "Leave First Name and Last Name empty",
+        "Click the Save button"
+      ],
+      "expected": "The text 'Required' is displayed at least twice and the URL still contains 'addEmployee' (no redirect to viewPersonalDetails)",
+      "target_elements": ["Save"],
+      "priority": "high"
+    },
+    {
+      "id": "V102",
+      "feature_id": "F1",
+      "title": "Un prénom de plus de 30 caractères est refusé",
+      "steps": [
+        "Open web/index.php/pim/addEmployee",
+        "Fill First Name with exactly 31 times the letter a",
+        "Fill Last Name with Test",
+        "Click the Save button"
+      ],
+      "expected": "The text 'Should not exceed 30 characters' is displayed and the URL still contains 'addEmployee'",
+      "target_elements": ["First Name", "Last Name", "Save"],
+      "priority": "medium"
+    },
+    {
+      "id": "V103",
+      "feature_id": "F1",
+      "title": "Un identifiant d'employé déjà utilisé est refusé",
+      "steps": [
+        "Open web/index.php/pim/addEmployee",
+        "Fill First Name and Last Name with test values",
+        "Fill the Employee Id field with 0001, an id that already exists",
+        "Click the Save button"
+      ],
+      "expected": "The text 'Employee Id already exists' is displayed and the URL still contains 'addEmployee'",
+      "target_elements": ["First Name", "Last Name", "Save"],
+      "priority": "high"
+    },
+    {
+      "id": "V104",
+      "feature_id": "F2",
+      "title": "La recherche d'un nom inexistant affiche une liste vide",
+      "steps": [
+        "Open web/index.php/pim/viewEmployeeList",
+        "Type zzzzqqqq in the Employee Name filter",
+        "Click the Search button"
+      ],
+      "expected": "The text 'No Records Found' is displayed",
+      "target_elements": ["Search"],
+      "priority": "medium"
+    }
+  ],
+  "rag_sources": []
+}

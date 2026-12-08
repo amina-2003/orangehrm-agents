@@ -187,7 +187,7 @@ def extract_code(text: str) -> str:
     return (match.group(1) if match else text).strip()
 
 
-_GOTO_RELATIVE = re.compile(r"""(page\.goto\(\s*)(['"])(?!/?web/index\.php/|https?:)/?([^'"]*)\2""")
+_GOTO_RELATIVE = re.compile(r"""(page\.goto\(\s*)(['"])(?!/?web/index\.php/|https?:|[^'"]*.html)/?([^'"]*)\2""")
 _BARE_ROW = re.compile(r"""locator\(\s*(['"])\.oxd-table-row\1\s*\)""")
 _HINTS_INPUT = re.compile(r"""(getByPlaceholder\(\s*(['"])Type for hints\.\.\.\2\s*\))(?!\s*\.(?:first|nth|last)\()""")
 

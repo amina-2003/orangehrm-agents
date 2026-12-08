@@ -1,9 +1,10 @@
-"""Interface d'audit : exécution réelle du pipeline et des tests, résultats réels.
+"""Interface d'audit : exécution réelle du pipeline, des scénarios et des tests de défauts.
 
     streamlit run app_audit.py
 
-Rien n'est simulé : chaque résultat vient de `orchestrator.run`, de `agents.executor`
-ou des fichiers écrits dans artifacts/.
+Rien n'est simulé par l'interface : chaque résultat vient de `orchestrator.run`,
+`run_scenarios.py`, `agents.executor` ou des fichiers écrits dans artifacts/.
+(Dans les tests de défauts D1 et D2, c'est la PANNE qui est simulée ; la réaction de l'application est réelle.)
 """
 
 from __future__ import annotations
@@ -42,6 +43,13 @@ except Exception as exc:  # noqa: BLE001
 
 from show_tests import FILE_NAME, hint_for, parse, run_executor, test_title  # noqa: E402
 
+try:
+    import run_defects as RD  # noqa: E402
+    DEFECTS_ERROR = None
+except Exception as exc:  # noqa: BLE001
+    RD = None
+    DEFECTS_ERROR = str(exc)
+
 STAGES = ["explore", "analyze", "generate", "validate", "execute", "evaluate"]
 STAGE_LABELS = {
     "explore": "Exploration (Agent 1)", "analyze": "Analyse (Agent 2)", "generate": "Génération (Agent 3)",
@@ -49,6 +57,7 @@ STAGE_LABELS = {
 }
 STATUS_LABELS = {"PASSED": "RÉUSSI", "FAILED": "ÉCHEC (assertion fausse)", "ERROR": "ERREUR (test non terminé)"}
 META_PATH = ARTIFACTS / "audit_last_run.json"
+SCENARIOS_DIR = ROOT / "scenarios"
 
 
 # --------------------------------------------------------------------------- #
@@ -89,7 +98,7 @@ def find_screenshots(test_id: str, since: float) -> list[Path]:
 
 
 def archive_generated_tests() -> int:
-    files = list(GENERATED.glob("*.spec.ts"))
+    files = list(GENERATED.glob("*.spec.ts"))      # le sous-dossier defects/ n'est pas touché
     if not files:
         return 0
     target = ROOT / f"generated_tests_archive_{datetime.now():%Y%m%d_%H%M%S}"
@@ -99,15 +108,23 @@ def archive_generated_tests() -> int:
     return len(files)
 
 
+def save_meta(kind: str, label: str, args: list[str], code: int, started: datetime, duration: int, base_host: str) -> None:
+    META_PATH.parent.mkdir(exist_ok=True)
+    META_PATH.write_text(json.dumps({
+        "kind": kind, "started": f"{started:%Y-%m-%d %H:%M:%S}", "duration_s": duration, "returncode": code,
+        "label": label, "provider": LLM_PROVIDER, "model": LLM_MODEL, "base_host": base_host, "args": args,
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 # --------------------------------------------------------------------------- #
-# Pipeline réel
+# Lancement d'un processus avec suivi des étapes en direct
 # --------------------------------------------------------------------------- #
-def run_pipeline(args: list[str]) -> tuple[int, list[str]]:
+def stream_process(cmd: list[str]) -> tuple[int, list[str]]:
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
-    proc = subprocess.Popen([sys.executable, "-m", "orchestrator.run", *args], cwd=ROOT,
+    proc = subprocess.Popen([sys.executable, *cmd], cwd=ROOT,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             encoding="utf-8", errors="replace", bufsize=1, env=env)
-    progress = st.progress(0.0, text="Démarrage du pipeline...")
+    progress = st.progress(0.0, text="Démarrage...")
     stage_box, log_box = st.empty(), st.empty()
     lines, done = [], []
 
@@ -134,12 +151,12 @@ def run_pipeline(args: list[str]) -> tuple[int, list[str]]:
         log_box.code("\n".join(lines[-60:]), language="text")
     code = proc.wait()
     progress.progress(1.0 if code == 0 else len(done) / len(STAGES),
-                      text="Pipeline terminé" if code == 0 else f"Pipeline interrompu (code {code})")
+                      text="Terminé" if code == 0 else f"Interrompu (code {code})")
     return code, lines
 
 
 # --------------------------------------------------------------------------- #
-# Rapport (lu dans les fichiers du dernier lancement)
+# Rapport du pipeline (lu dans les fichiers du dernier lancement)
 # --------------------------------------------------------------------------- #
 def report_text() -> str | None:
     saved = ARTIFACTS / "evaluation_report.json"
@@ -184,13 +201,13 @@ def show_report():
     text = report_text()
     state = read_json(ARTIFACTS / "run_state.json")
     if text is None or state is None:
-        st.info("Aucun rapport : lancez d'abord le pipeline.")
+        st.info("Aucun rapport : lancez d'abord le pipeline ou les scénarios.")
         return
 
     meta = read_json(META_PATH)
     if meta:
-        st.caption(f"Lancement lancé depuis cette interface le {meta.get('started')} — modèle : "
-                   f"{meta.get('provider')} / {meta.get('model')} — fournisseur : {meta.get('base_host')} — "
+        st.caption(f"Lancement « {meta.get('kind', 'pipeline')} » depuis cette interface le {meta.get('started')} — "
+                   f"modèle : {meta.get('provider')} / {meta.get('model')} — fournisseur : {meta.get('base_host')} — "
                    f"durée : {meta.get('duration_s')} s")
     else:
         st.caption("Ces fichiers viennent d'un lancement fait hors de l'interface : le modèle utilisé n'est pas enregistré.")
@@ -222,7 +239,7 @@ def show_report():
             "Raisons de refus": " ; ".join(v.get("errors", []))[:200] if v else "",
         })
     st.markdown("**Résultat par test (lancement le plus récent)**")
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    st.dataframe(rows, hide_index=True)
 
     failed = [r for r in results if str(r.get("status", "")).lower() not in ("passed", "")]
     for r in failed:
@@ -246,6 +263,59 @@ def show_report():
 
 
 # --------------------------------------------------------------------------- #
+# Tests de défauts : cartes pour les développeurs
+# --------------------------------------------------------------------------- #
+def render_defect_cards(records: list[dict]) -> None:
+    if not records:
+        return
+    verdicts = [(r["evidence"] or {}).get("verdict") for r in records]
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Défauts applicatifs détectés", sum(v == "APP_DEFECT" for v in verdicts))
+    c2.metric("Comportements conformes", sum(v == "OK" for v in verdicts))
+    c3.metric("Indéterminés", sum(v is None for v in verdicts),
+              help="Le test s'est arrêté avant de conclure : défaut du test ou de l'environnement, pas de l'application.")
+
+    for r in records:
+        ev = r["evidence"]
+        with st.container(border=True):
+            st.markdown(f"### {r['id']} — {(ev or {}).get('title', r['file'])}")
+            verdict = ev.get("verdict") if ev else None
+            if verdict == "APP_DEFECT":
+                st.error("DÉFAUT APPLICATIF DÉTECTÉ")
+            elif verdict == "OK":
+                st.success("CONFORME : l'application réagit correctement")
+            else:
+                st.warning("INDÉTERMINÉ : le test n'a pas pu conclure (script, locator ou environnement à vérifier)")
+
+            if r.get("saved_at"):
+                st.caption(f"Preuves écrites le {r['saved_at']} (lancement précédent, tests non relancés ici).")
+            else:
+                st.caption(f"Exécution : {r['status'] or 'illisible'} en {r['ms'] / 1000:.1f} s")
+
+            if ev is None:
+                st.markdown("**Message du test :**")
+                st.code((r["error"] or "(aucun message)")[:2500], language="text")
+                st.info(hint_for(r["error"] or ""))
+            else:
+                st.caption(f"Origine : {ev.get('origin', '-')}")
+                st.markdown(f"**Observé :** {ev.get('observed', '-')}")
+                st.markdown("**Preuves**")
+                st.code("\n".join(ev.get("evidence", [])) or "(aucune)", language="text")
+                if verdict == "APP_DEFECT":
+                    a, b = st.columns(2)
+                    a.markdown(f"**Pourquoi c'est un problème**\n\n{ev.get('explanation', '')}")
+                    b.markdown(f"**Piste de correction**\n\n{ev.get('suggestion', '')}")
+            if r.get("t0") and verdict != "OK":
+                shots = find_screenshots(r["id"], r["t0"])
+                if shots:
+                    st.image([str(p) for p in shots], caption=[p.name for p in shots], width=420)
+            if r.get("file") and RD is not None:
+                with st.expander("Voir le script du test"):
+                    st.code((RD.DEFECT_DIR / r["file"]).read_text(encoding="utf-8", errors="replace"),
+                            language="typescript")
+
+
+# --------------------------------------------------------------------------- #
 # Interface
 # --------------------------------------------------------------------------- #
 st.title("Audit des tests E2E — exécution réelle")
@@ -266,15 +336,19 @@ with st.sidebar:
     st.divider()
     st.header("Options du lancement")
     label = st.text_input("Étiquette", value="audit")
-    use_rag = st.checkbox("Activer le RAG", value=False,
+    use_rag = st.checkbox("Activer le RAG (pipeline complet)", value=False,
                           help="Nécessite une base ingérée (python -m rag.ingest)")
     stability = st.number_input("Exécutions pour la stabilité", min_value=1, max_value=5, value=1,
                                 help="1 = pas de mesure de stabilité ; 3 = mesure finale")
     archive = st.checkbox("Archiver les anciens tests avant le lancement", value=True,
-                          help="Déplace generated_tests/*.spec.ts vers un dossier d'archive (rien n'est supprimé)")
+                          help="Déplace generated_tests/*.spec.ts vers un dossier d'archive (rien n'est supprimé). "
+                               "Le dossier generated_tests/defects n'est pas touché.")
 
-tab_run, tab_exec, tab_report = st.tabs(["Lancer le pipeline", "Exécuter les tests un par un", "Dernier rapport"])
+tab_run, tab_scen, tab_exec, tab_defects, tab_report = st.tabs([
+    "Lancer le pipeline", "Scénarios de validation", "Exécuter les tests un par un",
+    "Défauts et rapport développeur", "Dernier rapport"])
 
+# ---- 1. pipeline complet -------------------------------------------------- #
 with tab_run:
     st.write("Lance `orchestrator.run` pour de vrai : exploration d'OrangeHRM, appels au modèle, génération, "
              "validation, exécution dans un navigateur et évaluation. La durée dépend du modèle.")
@@ -285,21 +359,52 @@ with tab_run:
                 st.info(f"{n} ancien(s) test(s) archivé(s).")
         args = ["--label", label, "--stability-runs", str(int(stability))] + ([] if use_rag else ["--no-rag"])
         st.code("python -m orchestrator.run " + " ".join(args), language="powershell")
-        started = datetime.now()
-        t0 = time.time()
-        code, lines = run_pipeline(args)
+        started, t0 = datetime.now(), time.time()
+        code, _ = stream_process(["-m", "orchestrator.run", *args])
         duration = round(time.time() - t0)
-        META_PATH.parent.mkdir(exist_ok=True)
-        META_PATH.write_text(json.dumps({
-            "started": f"{started:%Y-%m-%d %H:%M:%S}", "duration_s": duration, "returncode": code,
-            "label": label, "provider": LLM_PROVIDER, "model": LLM_MODEL, "base_host": base_host, "args": args,
-        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_meta("pipeline", label, args, code, started, duration, base_host)
         if code == 0:
             st.success(f"Pipeline terminé en {duration} s.")
             show_report()
         else:
             st.error(f"Le pipeline s'est arrêté avec le code {code}. Dernières lignes ci-dessus.")
 
+# ---- 2. scénarios de validation ------------------------------------------- #
+with tab_scen:
+    st.write("Même pipeline, mais l'Agent 2 est remplacé par un fichier de scénarios : vous fixez les étapes et les "
+             "résultats attendus, le modèle écrit les scripts (Agent 3), puis ils sont validés, exécutés et évalués.")
+    scen_files = sorted(SCENARIOS_DIR.glob("*.json")) if SCENARIOS_DIR.exists() else []
+    if not scen_files:
+        st.info("Aucun fichier dans scenarios/. Créez scenarios/pim_validation.json.")
+    else:
+        choice = st.selectbox("Fichier de scénarios", scen_files, format_func=lambda p: p.name)
+        data = read_json(choice)
+        if data:
+            st.dataframe([{"Id": v.get("id"), "Scénario": v.get("title"), "Résultat attendu": v.get("expected")}
+                          for v in data.get("verifications", [])], hide_index=True)
+        else:
+            st.error("Fichier illisible (JSON invalide).")
+        scen_label = st.text_input("Étiquette du lancement", value="validation", key="scen_label")
+        if st.button("Lancer les scénarios", type="primary", disabled=not ok or not data):
+            if archive:
+                n = archive_generated_tests()
+                if n:
+                    st.info(f"{n} ancien(s) test(s) archivé(s).")
+            args = [str(choice), "--label", scen_label, "--stability-runs", str(int(stability))]
+            st.code("python run_scenarios.py " + " ".join(args), language="powershell")
+            started, t0 = datetime.now(), time.time()
+            code, _ = stream_process(["run_scenarios.py", *args])
+            duration = round(time.time() - t0)
+            save_meta("scénarios", scen_label, args, code, started, duration, base_host)
+            if code == 0:
+                st.success(f"Scénarios terminés en {duration} s.")
+                show_report()
+            else:
+                st.error(f"Les scénarios se sont arrêtés avec le code {code}. Dernières lignes ci-dessus.")
+        st.caption("Un échec d'un test généré ne prouve pas un bug de l'application : refaites les étapes à la main "
+                   "avant de le transmettre à un développeur.")
+
+# ---- 3. exécution un par un ------------------------------------------------ #
 with tab_exec:
     files = test_files()
     if not files:
@@ -342,11 +447,50 @@ with tab_exec:
                     summary.append({"Test": tid, "Résultat": status, "Durée (s)": round(ms / 1000, 1)})
             if summary:
                 st.subheader("Récapitulatif")
-                st.dataframe(summary, use_container_width=True, hide_index=True)
+                st.dataframe(summary, hide_index=True)
                 passed = sum(1 for r in summary if r["Résultat"] == "PASSED")
                 st.metric("Tests réussis", f"{passed}/{len(summary)}")
                 st.caption(f"Durée totale : {round(time.time() - start_all)} s. "
                            "Cette exécution relance les scripts : elle ne modifie pas les métriques du pipeline.")
 
+# ---- 4. défauts et rapport développeur ------------------------------------ #
+with tab_defects:
+    if RD is None:
+        st.error(f"run_defects.py illisible : {DEFECTS_ERROR}")
+    else:
+        dfiles = RD.defect_files()
+        st.write("Trois tests écrits pour OrangeHRM : **H1** parcourt le module PIM et relève les erreurs techniques "
+                 "réelles (requêtes 4xx/5xx, exceptions JavaScript) ; **D1** et **D2** simulent une panne du serveur "
+                 "(erreur 500) et vérifient si l'interface prévient l'utilisateur. "
+                 "Dans D1 et D2 la **panne est simulée**, la **réaction de l'application est réelle**.")
+        if not dfiles:
+            st.info(f"Aucun test dans {RD.DEFECT_DIR}.")
+        else:
+            ids = [RD.id_of(f) for f in dfiles]
+            chosen_ids = st.multiselect("Tests de défauts à exécuter", ids, default=ids)
+            if st.button("Exécuter les tests de défauts", type="primary", disabled=not ok):
+                RD.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+                recs = []
+                for f in dfiles:
+                    if RD.id_of(f) not in chosen_ids:
+                        continue
+                    with st.spinner(f"Exécution de {RD.id_of(f)}..."):
+                        recs.append(RD.run_one(f))
+                st.session_state["defect_records"] = recs
+                if recs:
+                    RD.write_report(recs)
+            records = st.session_state.get("defect_records") or RD.load_saved()
+            if not records:
+                st.info("Aucune preuve disponible : exécutez les tests de défauts.")
+            else:
+                render_defect_cards(records)
+                if RD.REPORT.exists():
+                    st.download_button("Télécharger le rapport développeur (Markdown)",
+                                       data=RD.REPORT.read_text(encoding="utf-8"),
+                                       file_name="dev_report.md", mime="text/markdown")
+                    with st.expander("Aperçu du rapport (artifacts/dev_report.md)"):
+                        st.markdown(RD.REPORT.read_text(encoding="utf-8"))
+
+# ---- 5. dernier rapport ----------------------------------------------------- #
 with tab_report:
     show_report()
